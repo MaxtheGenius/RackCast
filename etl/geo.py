@@ -202,33 +202,33 @@ def _points_in_ring(longitudes: np.ndarray, latitudes: np.ndarray, ring: np.ndar
     return (crosses & (px < x_at_y)).sum(axis=1) % 2 == 1
 
 
-def locate_points(
+def features_containing_points(
     latitudes: np.ndarray,
     longitudes: np.ndarray,
     features: list[dict[str, Any]],
-) -> list[str | None]:
-    """Return the ``id`` of the polygon feature that contains each point.
+) -> list[list[str]]:
+    """Return, for each point, the ``id`` of every polygon feature containing it.
 
-    ``features`` are GeoJSON features with Polygon or MultiPolygon geometry,
-    such as the municipal boundaries written by the geography ETL. Points
-    outside every feature (abroad or at sea) get ``None``. A bounding-box
-    filter keeps the exact test to a few candidate features per point.
+    ``features`` are GeoJSON features with Polygon or MultiPolygon geometry.
+    Features may overlap (aquifers at different depths, for example), so a
+    point can fall in several of them, or in none (abroad or at sea). A
+    bounding-box filter keeps the exact test to a few candidates per point.
     """
     latitudes = np.asarray(latitudes, dtype=float)
     longitudes = np.asarray(longitudes, dtype=float)
-    result: list[str | None] = [None] * latitudes.size
-    pending = np.ones(latitudes.size, dtype=bool)
+    result: list[list[str]] = [[] for _ in range(latitudes.size)]
 
     for feature in features:
-        geometry = feature["geometry"]
+        geometry = feature.get("geometry")
+        if not geometry:
+            continue
         polygons = geometry["coordinates"]
         if geometry["type"] == "Polygon":
             polygons = [polygons]
-        rings = [np.asarray(ring, dtype=float) for polygon in polygons for ring in polygon]
+        rings = [np.asarray(ring, dtype=float)[:, :2] for polygon in polygons for ring in polygon]
         points = np.concatenate(rings)
         in_box = (
-            pending
-            & (longitudes >= points[:, 0].min())
+            (longitudes >= points[:, 0].min())
             & (longitudes <= points[:, 0].max())
             & (latitudes >= points[:, 1].min())
             & (latitudes <= points[:, 1].max())
@@ -242,6 +242,18 @@ def locate_points(
         for ring in rings:
             inside_count += _points_in_ring(longitudes[candidates], latitudes[candidates], ring)
         for index in candidates[inside_count % 2 == 1]:
-            result[index] = feature["id"]
-            pending[index] = False
+            result[index].append(str(feature["id"]))
     return result
+
+
+def locate_points(
+    latitudes: np.ndarray,
+    longitudes: np.ndarray,
+    features: list[dict[str, Any]],
+) -> list[str | None]:
+    """Return the ``id`` of the polygon feature that contains each point.
+
+    Meant for features that do not overlap, such as municipal boundaries.
+    Points outside every feature (abroad or at sea) get ``None``.
+    """
+    return [ids[0] if ids else None for ids in features_containing_points(latitudes, longitudes, features)]

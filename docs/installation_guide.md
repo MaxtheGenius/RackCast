@@ -61,6 +61,9 @@ python -m etl.extract_ine_municipalities --year 2026
 | `extract_aemet_climate.py` | AEMET OpenData, station inventory and validated daily climatological values, 2016-2025 | `data/processed/fact_climate.parquet` |
 | `extract_ree_electricity.py` | Red Eléctrica (REData API), electricity demand and renewable and non-renewable generation per region and year, and for Spain per month, 2015-2025 | `data/processed/fact_electricity_region.parquet`, `data/processed/fact_electricity_monthly.parquet` |
 | `extract_grid_substations.py` | Red Eléctrica, official list of transmission network nodes; OpenStreetMap (Overpass API), substation locations | `data/processed/substations.parquet`, `data/processed/fact_grid_access.parquet` |
+| `extract_miteco_reservoirs.py` | MITECO, weekly hydrological bulletin: peninsular reservoirs over 5 hm³ and their weekly stored volume since 1988 | `data/processed/reservoirs.parquet`, `data/processed/fact_water.parquet`, `data/processed/fact_reservoir_access.parquet` |
+| `extract_miteco_water_status.py` | MITECO, status of surface and groundwater bodies in the river basin management plans 2022-2027 | `data/processed/fact_water_status.parquet` |
+| `extract_ine_water.py` | INE table 48779, public water supply per region in litres per inhabitant and day | `data/processed/fact_water_supply_region.parquet` |
 
 The first run downloads the AEMET climate data in about 250 requests of 15 days each, which takes 10 to 20 minutes because AEMET limits the number of requests per minute. The download can be interrupted at any time: the next run resumes where it stopped. AEMET measures at about 900 stations, so each municipality receives the inverse-distance-weighted average of its four nearest stations, per year and variable. A station-year is used only if it has at least 300 valid days of that variable.
 
@@ -69,6 +72,8 @@ The REE step makes about 180 short requests, because the API limits the period o
 The grid step locates the substations of the transmission network: those of 220 kV or more in OpenStreetMap that are not part of a power plant, railway or factory, plus the island nodes of 66 and 132 kV that match REE's official node list. REE does not publish coordinates, so OpenStreetMap provides them (data © OpenStreetMap contributors, under the Open Database License). The query uses public Overpass servers, which are sometimes overloaded: the step tries several servers and retries. If none answers, run the query shown in `etl/extract_grid_substations.py` at https://overpass-turbo.eu, export the result as raw JSON to `data/raw/osm/substations.json` and run the pipeline again.
 
 REE's maps of the grid capacity available for new demand are not used: REE withdrew them on 26 November 2026, when the new transmission plan was approved, and will publish recalculated values from 27 January 2027. Until then, grid access is measured by the distance to the nearest substation and to the nearest 400 kV substation, and by the substations within 25 km.
+
+The water steps read MITECO's public ArcGIS layers, the same data behind its hydrological bulletin and river basin plan viewers. Each municipality's water reserve is the reservoirs within 100 km: their stored volume, their fill and, as a hydrological drought, any year whose fill is below the 25th percentile of the same reservoirs since 1990. The bulletin covers the mainland only, so the Balearic and Canary Islands, Ceuta and Melilla have no reservoir indicators. Water quality is the share of rivers and lakes within 25 km in good status, and water stress includes whether the municipality lies over an aquifer in poor quantitative status (more water abstracted than recharged).
 
 ## Building the Data Warehouse
 
@@ -85,6 +90,8 @@ Municipal coordinates (centroids) and areas are added to `dim_municipality` from
 The view `climate_normals` summarizes the reference period per municipality: the averages of the annual values and the record maximum temperature.
 
 Municipal electricity consumption (`fact_energy`) is estimated during the build: each region's demand is shared out among its municipalities by population, because no open source publishes municipal consumption for the whole of Spain. The view `energy_profile` brings together, for the latest year, each municipality's estimated consumption, its region's electricity balance and its access to the grid.
+
+Municipal water use (`fact_water.municipal_water_use_hm3`) is estimated the same way: the population multiplied by the water the public network distributes per inhabitant and day in the region, from the latest INE survey up to that year. The view `water_profile` summarizes each municipality's last ten years of reservoir data (mean fill, water stress index and number of drought years), its latest estimated water use and the status of its water bodies.
 
 Every fact table `fact_<domain>` is loaded automatically from `data/processed/fact_<domain>.parquet` when that file exists. A new ETL step only has to write its Parquet file with column names that match `warehouse/schema.sql`; a column the schema does not define stops the build with an error.
 

@@ -17,6 +17,9 @@ from etl import (
     extract_grid_substations,
     extract_ine_municipalities,
     extract_ine_population,
+    extract_ine_water,
+    extract_miteco_reservoirs,
+    extract_miteco_water_status,
     extract_ree_electricity,
 )
 from etl.config import REFERENCE_YEAR
@@ -33,6 +36,9 @@ STEPS = [
     ("REE electricity", extract_ree_electricity.run),
     # The grid step places substations in municipalities, so it also needs the geography.
     ("Grid substations", extract_grid_substations.run),
+    ("MITECO reservoirs", extract_miteco_reservoirs.run),
+    ("MITECO water status", extract_miteco_water_status.run),
+    ("INE water supply", extract_ine_water.run),
 ]
 
 logger = get_logger("pipeline")

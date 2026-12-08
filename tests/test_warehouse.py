@@ -16,6 +16,9 @@ FACT_TABLES = {
     "fact_electricity_monthly",
     "fact_grid_access",
     "fact_water",
+    "fact_reservoir_access",
+    "fact_water_status",
+    "fact_water_supply_region",
     "fact_climate",
     "fact_telecom",
     "fact_transport",
@@ -211,3 +214,46 @@ def test_municipal_consumption_and_energy_profile(tmp_path) -> None:
         "WHERE municipality_code = '28079'"
     ).fetchone()
     assert row == (2025, 0.05, 4.1)
+
+
+def test_municipal_water_use_and_water_profile(tmp_path) -> None:
+    """Water use comes from the latest survey up to each year; the view summarises it."""
+    pd.DataFrame(
+        {"municipality_code": ["28079", "28079"], "year": [2023, 2025], "population": [3_000_000, 3_100_000]}
+    ).to_parquet(tmp_path / "fact_demographics.parquet", index=False)
+    pd.DataFrame(
+        {
+            "region_code": ["13", "13"],
+            "year": [2022, 2024],
+            "supplied_l_per_inhabitant_day": [205.0, 200.0],
+            "distributed_l_per_inhabitant_day": [177.0, 170.0],
+            "households_l_per_inhabitant_day": [125.0, 120.0],
+            "real_losses_pct": [1.9, 2.0],
+        }
+    ).to_parquet(tmp_path / "fact_water_supply_region.parquet", index=False)
+    water = pd.DataFrame(
+        {
+            "municipality_code": ["28079", "28079"],
+            "year": [2023, 2025],
+            "water_availability_hm3": [500.0, 700.0],
+            "reservoir_fill_pct": [40.0, 60.0],
+            "hydrological_drought": pd.array([True, False], dtype="boolean"),
+        }
+    )
+    water.to_parquet(tmp_path / "fact_water.parquet", index=False)
+
+    connection = duckdb.connect()
+    build_warehouse.create_schema(connection)
+    build_warehouse.load_dimensions(connection, _sample_municipalities())
+    build_warehouse.load_facts(connection, processed_dir=tmp_path)
+    build_warehouse.derive_metrics(connection)
+
+    use = dict(connection.execute("SELECT year, municipal_water_use_hm3 FROM fact_water").fetchall())
+    assert use[2023] == pytest.approx(3_000_000 * 177 * 365 / 1e9, abs=1e-4)  # 2022 survey
+    assert use[2025] == pytest.approx(3_100_000 * 170 * 365 / 1e9, abs=1e-4)  # 2024 survey
+    row = connection.execute(
+        "SELECT reservoir_fill_pct, water_stress_index, drought_years_10y, municipal_water_use_hm3 "
+        "FROM water_profile WHERE municipality_code = '28079'"
+    ).fetchone()
+    assert row[:3] == (50.0, 0.5, 1)
+    assert row[3] == pytest.approx(use[2025], abs=1e-4)

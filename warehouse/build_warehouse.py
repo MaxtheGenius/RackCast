@@ -135,6 +135,9 @@ def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
     - ``fact_energy.electricity_consumption_mwh``: the region's electricity
       demand multiplied by the municipality's share of the regional
       population in the same year.
+    - ``fact_water.municipal_water_use_hm3``: the municipality's population
+      multiplied by the region's water distributed per inhabitant and day,
+      from the latest INE survey up to that year.
     """
     connection.execute(
         """
@@ -167,6 +170,29 @@ def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
     )
     estimated = connection.execute("SELECT COUNT(*) FROM fact_energy").fetchone()[0]
     logger.info("Estimated municipal electricity consumption for %d rows", estimated)
+
+    # Municipal water use: population x the region's litres per inhabitant
+    # and day distributed by the public network, from the latest INE survey
+    # up to that year (the survey is biennial), converted to hm³ per year.
+    connection.execute(
+        """
+        UPDATE fact_water AS w
+        SET municipal_water_use_hm3 = ROUND(estimate.use_hm3, 4)
+        FROM (
+            SELECT d.municipality_code, d.year,
+                   d.population * s.distributed_l_per_inhabitant_day * 365 / 1e9 AS use_hm3
+            FROM fact_demographics AS d
+            JOIN dim_municipality AS m ON m.municipality_code = d.municipality_code
+            ASOF JOIN fact_water_supply_region AS s
+                ON s.region_code = m.region_code AND d.year >= s.year
+        ) AS estimate
+        WHERE estimate.municipality_code = w.municipality_code AND estimate.year = w.year
+        """
+    )
+    water_estimated = connection.execute(
+        "SELECT COUNT(*) FROM fact_water WHERE municipal_water_use_hm3 IS NOT NULL"
+    ).fetchone()[0]
+    logger.info("Estimated municipal water use for %d rows", water_estimated)
 
 
 def build(warehouse_path: Path = WAREHOUSE_PATH) -> Path:

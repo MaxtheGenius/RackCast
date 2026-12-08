@@ -97,16 +97,49 @@ CREATE TABLE IF NOT EXISTS fact_grid_access (
     max_voltage_within_25km_kv   INTEGER
 );
 
+-- Water reserve of each municipality per year (MITECO reservoir bulletin),
+-- and its estimated public water use (INE rates x population, filled in by
+-- the warehouse build).
 CREATE TABLE IF NOT EXISTS fact_water (
     municipality_code          VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
     year                       INTEGER    NOT NULL,
     water_availability_hm3     DOUBLE,
+    reservoir_fill_pct         DOUBLE,
+    hydrological_drought       BOOLEAN,
     municipal_water_use_hm3    DOUBLE,
-    nearest_reservoir_km       DOUBLE,
-    water_stress_index         DOUBLE,
-    drought_events_10y         INTEGER,
-    water_quality_index        DOUBLE,
     PRIMARY KEY (municipality_code, year)
+);
+
+-- Reservoirs within reach of each municipality (MITECO).
+CREATE TABLE IF NOT EXISTS fact_reservoir_access (
+    municipality_code             VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
+    nearest_reservoir_km          DOUBLE,
+    nearest_reservoir_name        VARCHAR,
+    reservoirs_within_100km       INTEGER,
+    reservoir_capacity_100km_hm3  DOUBLE
+);
+
+-- Status of the water bodies around each municipality (MITECO, river basin
+-- management plans 2022-2027).
+CREATE TABLE IF NOT EXISTS fact_water_status (
+    municipality_code           VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
+    river_basin_district        VARCHAR,
+    surface_water_bodies_25km   INTEGER,
+    surface_water_good_pct      DOUBLE,
+    groundwater_bodies          INTEGER,
+    aquifer_overexploited       BOOLEAN,
+    groundwater_good_status     BOOLEAN
+);
+
+-- Public water supply per region, in litres per inhabitant and day (INE).
+CREATE TABLE IF NOT EXISTS fact_water_supply_region (
+    region_code                        VARCHAR(2) NOT NULL REFERENCES dim_region (region_code),
+    year                               INTEGER    NOT NULL,
+    supplied_l_per_inhabitant_day      DOUBLE,
+    distributed_l_per_inhabitant_day   DOUBLE,
+    households_l_per_inhabitant_day    DOUBLE,
+    real_losses_pct                    DOUBLE,
+    PRIMARY KEY (region_code, year)
 );
 
 CREATE TABLE IF NOT EXISTS fact_climate (
@@ -231,3 +264,49 @@ LEFT JOIN fact_energy AS e
     ON e.municipality_code = m.municipality_code AND e.year = latest.year
 LEFT JOIN fact_grid_access AS g
     ON g.municipality_code = m.municipality_code;
+
+-- Water situation of each municipality: averages of the last ten years of
+-- reservoir data, drought frequency, latest estimated use and water bodies.
+-- water_stress_index is the share of nearby reservoir capacity that is empty
+-- on average (0 = always full, 1 = always empty).
+CREATE OR REPLACE VIEW water_profile AS
+WITH reserve AS (
+    SELECT
+        municipality_code,
+        MIN(year)                                    AS period_start,
+        MAX(year)                                    AS period_end,
+        ROUND(AVG(water_availability_hm3), 1)        AS water_availability_hm3,
+        ROUND(AVG(reservoir_fill_pct), 1)            AS reservoir_fill_pct,
+        ROUND(1 - AVG(reservoir_fill_pct) / 100, 3)  AS water_stress_index,
+        CAST(SUM(CASE WHEN hydrological_drought THEN 1 ELSE 0 END) AS INTEGER) AS drought_years_10y
+    FROM fact_water
+    WHERE reservoir_fill_pct IS NOT NULL
+    GROUP BY municipality_code
+),
+latest_use AS (
+    SELECT municipality_code, municipal_water_use_hm3
+    FROM fact_water
+    WHERE municipal_water_use_hm3 IS NOT NULL
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY municipality_code ORDER BY year DESC) = 1
+)
+SELECT
+    m.municipality_code,
+    r.period_start,
+    r.period_end,
+    r.water_availability_hm3,
+    r.reservoir_fill_pct,
+    r.water_stress_index,
+    r.drought_years_10y,
+    u.municipal_water_use_hm3,
+    a.nearest_reservoir_km,
+    a.nearest_reservoir_name,
+    a.reservoir_capacity_100km_hm3,
+    s.river_basin_district,
+    s.surface_water_good_pct,
+    s.aquifer_overexploited,
+    s.groundwater_good_status
+FROM dim_municipality AS m
+LEFT JOIN reserve AS r ON r.municipality_code = m.municipality_code
+LEFT JOIN latest_use AS u ON u.municipality_code = m.municipality_code
+LEFT JOIN fact_reservoir_access AS a ON a.municipality_code = m.municipality_code
+LEFT JOIN fact_water_status AS s ON s.municipality_code = m.municipality_code;
