@@ -11,6 +11,17 @@ import requests
 
 from etl.config import HTTP_RETRIES, HTTP_TIMEOUT_SECONDS
 
+try:
+    # Verify HTTPS certificates with the operating system's trust store, as
+    # browsers do. Some public portals (for example, the INE) do not send their
+    # full certificate chain; the system store completes it, while Python's
+    # default bundle rejects the connection. Verification stays enabled.
+    import truststore
+
+    truststore.inject_into_ssl()
+except ImportError:  # pragma: no cover - truststore is listed in requirements.txt
+    pass
+
 # Some public data portals reject requests without a browser-like user agent.
 _HEADERS = {"User-Agent": "Mozilla/5.0 (RackCast data pipeline)"}
 
@@ -56,6 +67,13 @@ def download_file(url: str, destination: Path, force: bool = False) -> Path:
         except requests.HTTPError:
             # A 4xx/5xx answer will not change on retry for static files.
             raise
+        except requests.exceptions.SSLError as error:
+            # A certificate problem will not change on retry either.
+            raise RuntimeError(
+                f"Could not verify the HTTPS certificate of {url}. "
+                f"Download the file in a browser and save it as {destination}, "
+                "then run the pipeline again: cached files are reused."
+            ) from error
         except requests.RequestException as error:
             if attempt == HTTP_RETRIES:
                 raise
