@@ -14,6 +14,9 @@ data/processed/*
 warehouse/*.duckdb
 warehouse/*.duckdb.wal
 
+# Run logs
+logs/
+
 # System
 .DS_Store
 Thumbs.db

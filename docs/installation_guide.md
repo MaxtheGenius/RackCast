@@ -47,6 +47,8 @@ Run every step in order with:
 python -m etl.run_pipeline
 ```
 
+Add `--check` to run the test suite after the build. Each run is also written to `logs/pipeline.log`, including the test results and the full error if a step fails.
+
 or a single source, for example:
 
 ```bash
