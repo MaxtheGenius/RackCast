@@ -11,7 +11,7 @@ AEMET measures the weather at about 900 stations, not in every municipality.
 The ETL therefore works in three stages:
 
     1. Daily values are cleaned (decimal commas, out-of-range readings).
-    2. They are summarised per station and year. A station-year needs at
+    2. They are summarized per station and year. A station-year needs at
        least ``MIN_VALID_DAYS`` valid days of a variable to be used for it.
     3. Each municipality receives, per year and variable, the
        inverse-distance-weighted average of its nearest stations
@@ -320,7 +320,7 @@ def read_daily(paths: list[Path]) -> pd.DataFrame:
 
 
 def station_years(daily: pd.DataFrame) -> pd.DataFrame:
-    """Summarise the daily values per station and year.
+    """Summarize the daily values per station and year.
 
     A value is kept only if the station has at least ``MIN_VALID_DAYS``
     valid days of that variable in the year; otherwise it is left empty,

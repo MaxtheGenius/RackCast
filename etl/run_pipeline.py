@@ -23,6 +23,7 @@ from etl import (
     extract_aemet_climate,
     extract_gisco_geography,
     extract_grid_substations,
+    extract_ign_transport,
     extract_ine_municipalities,
     extract_ine_population,
     extract_ine_water,
@@ -47,6 +48,7 @@ STEPS = [
     ("MITECO reservoirs", extract_miteco_reservoirs.run),
     ("MITECO water status", extract_miteco_water_status.run),
     ("INE water supply", extract_ine_water.run),
+    ("IGN transport", extract_ign_transport.run),
 ]
 
 logger = get_logger("pipeline")

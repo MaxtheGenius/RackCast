@@ -43,7 +43,7 @@ RIVERS_LAYER = arcgis.layer_url(SERVICE, 1)
 LAKES_LAYER = arcgis.layer_url(SERVICE, 2)
 
 # Geometry simplification requested from the server, in degrees (about 200
-# metres for aquifers; rivers and lakes only need a representative point).
+# meters for aquifers; rivers and lakes only need a representative point).
 GROUNDWATER_TOLERANCE = 0.002
 SURFACE_TOLERANCE = 0.005
 FIELDS = "CodMasa,EstGlobal,CodDemarc,NomDemarc"

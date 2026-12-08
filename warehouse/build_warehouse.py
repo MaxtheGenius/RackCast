@@ -171,7 +171,7 @@ def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
     estimated = connection.execute("SELECT COUNT(*) FROM fact_energy").fetchone()[0]
     logger.info("Estimated municipal electricity consumption for %d rows", estimated)
 
-    # Municipal water use: population x the region's litres per inhabitant
+    # Municipal water use: population x the region's liters per inhabitant
     # and day distributed by the public network, from the latest INE survey
     # up to that year (the survey is biennial), converted to hm³ per year.
     connection.execute(

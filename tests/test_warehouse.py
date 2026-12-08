@@ -217,7 +217,7 @@ def test_municipal_consumption_and_energy_profile(tmp_path) -> None:
 
 
 def test_municipal_water_use_and_water_profile(tmp_path) -> None:
-    """Water use comes from the latest survey up to each year; the view summarises it."""
+    """Water use comes from the latest survey up to each year; the view summarizes it."""
     pd.DataFrame(
         {"municipality_code": ["28079", "28079"], "year": [2023, 2025], "population": [3_000_000, 3_100_000]}
     ).to_parquet(tmp_path / "fact_demographics.parquet", index=False)

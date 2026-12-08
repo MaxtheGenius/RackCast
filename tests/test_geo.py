@@ -22,14 +22,14 @@ def test_centroid_ignores_orientation_and_subtracts_holes() -> None:
     outer = _square(0.0, 0.0, 4.0)[::-1]  # clockwise
     hole = _square(0.0, 0.0, 2.0)  # bottom-left quarter removed
     latitude, longitude = polygon_centroid([[outer, hole]])
-    # Three remaining unit-2 squares centred at (1, 3), (3, 1) and (3, 3).
+    # Three remaining unit-2 squares centered at (1, 3), (3, 1) and (3, 3).
     assert latitude == pytest.approx(7 / 3)
     assert longitude == pytest.approx(7 / 3)
 
 
 def test_centroid_weights_multipolygon_parts_by_area() -> None:
-    big = _square(0.0, 0.0, 2.0)  # area 4, centre (1, 1)
-    small = _square(10.0, 0.0, 1.0)  # area 1, centre (10.5, 0.5)
+    big = _square(0.0, 0.0, 2.0)  # area 4, center (1, 1)
+    small = _square(10.0, 0.0, 1.0)  # area 1, center (10.5, 0.5)
     latitude, longitude = polygon_centroid([[big], [small]])
     assert longitude == pytest.approx((4 * 1 + 1 * 10.5) / 5)
     assert latitude == pytest.approx((4 * 1 + 1 * 0.5) / 5)

@@ -158,7 +158,7 @@ def inverse_distance_weighting(
 
     Each origin takes the average of its ``neighbours`` nearest targets,
     weighted by ``1 / distance ** power``, so closer measurements count more.
-    An origin that coincides with a target (closer than 10 metres) takes that
+    An origin that coincides with a target (closer than 10 meters) takes that
     target's value. Targets without a value (NaN) are ignored.
 
     Used to turn weather-station measurements into municipal values.

@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS fact_water_status (
     groundwater_good_status     BOOLEAN
 );
 
--- Public water supply per region, in litres per inhabitant and day (INE).
+-- Public water supply per region, in liters per inhabitant and day (INE).
 CREATE TABLE IF NOT EXISTS fact_water_supply_region (
     region_code                        VARCHAR(2) NOT NULL REFERENCES dim_region (region_code),
     year                               INTEGER    NOT NULL,
@@ -179,14 +179,16 @@ CREATE TABLE IF NOT EXISTS fact_telecom (
     PRIMARY KEY (municipality_code, year)
 );
 
+-- Distances from each municipality to the high-capacity road network,
+-- commercial airports and ports of general interest (IGN).
 CREATE TABLE IF NOT EXISTS fact_transport (
-    municipality_code       VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
-    year                    INTEGER    NOT NULL,
+    municipality_code       VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
     nearest_highway_km      DOUBLE,
-    nearest_port_km         DOUBLE,
     nearest_airport_km      DOUBLE,
-    logistics_access_index  DOUBLE,
-    PRIMARY KEY (municipality_code, year)
+    nearest_airport_name    VARCHAR,
+    nearest_port_km         DOUBLE,
+    nearest_port_name       VARCHAR,
+    logistics_access_index  DOUBLE
 );
 
 CREATE TABLE IF NOT EXISTS fact_land (

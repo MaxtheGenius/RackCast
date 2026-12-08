@@ -18,7 +18,7 @@ import requests
 from etl.config import HTTP_RETRIES, HTTP_TIMEOUT_SECONDS
 from etl.utils import get_logger
 
-# MITECO's ArcGIS Online organisation.
+# MITECO's ArcGIS Online organization.
 MITECO_SERVICES_URL = "https://services-eu1.arcgis.com/RvnYk1PBUJ9rrAuT/arcgis/rest/services"
 PAGE_SIZE = 1000
 

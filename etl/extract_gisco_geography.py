@@ -45,7 +45,7 @@ LONGITUDE_RANGE = (-18.5, 4.5)
 TOTAL_AREA_RANGE_KM2 = (495_000, 515_000)
 # Minimum share of master-table municipalities that must have geography.
 MIN_COVERAGE = 0.99
-# Decimal places kept in the map file (5 places is about 1 metre).
+# Decimal places kept in the map file (5 places is about 1 meter).
 GEOJSON_PRECISION = 5
 
 logger = get_logger("gisco_geography")

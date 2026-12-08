@@ -2,7 +2,7 @@
 
 Source: INE, "Estadística sobre el suministro y saneamiento del agua",
 table 48779 ("Indicadores sobre el suministro de agua por comunidades y
-ciudades autónomas"), in litres per inhabitant and day. The survey is annual
+ciudades autónomas"), in liters per inhabitant and day. The survey is annual
 until 2014 and every two years since then. Ceuta and Melilla are published
 together, so both cities receive the joint value.
 
@@ -32,7 +32,7 @@ SOURCE_URL = "https://www.ine.es/jaxi/files/tpx/es/csv_bdsc/48779.csv"
 RAW_PATH = RAW_DIR / "ine" / "water_supply_48779.csv"
 OUTPUT_PATH = PROCESSED_DIR / "fact_water_supply_region.parquet"
 
-# Indicator labels in the INE file -> warehouse columns (litres/inhabitant/day,
+# Indicator labels in the INE file -> warehouse columns (liters/inhabitant/day,
 # except the losses, which are a percentage).
 INDICATORS = {
     "2. Volumen de agua suministrada a la red de abastecimiento público": "supplied_l_per_inhabitant_day",
@@ -42,7 +42,7 @@ INDICATORS = {
 }
 JOINT_REGIONS = {"ceuta y melilla": ["18", "19"]}
 FIRST_YEAR = 2010
-# Plausible household consumption (litres per inhabitant and day).
+# Plausible household consumption (liters per inhabitant and day).
 HOUSEHOLD_RANGE = (60, 300)
 
 logger = get_logger("ine_water")
@@ -107,7 +107,7 @@ def validate(supply: pd.DataFrame) -> None:
     households = supply["households_l_per_inhabitant_day"]
     low, high = HOUSEHOLD_RANGE
     if households.isna().any() or not households.between(low, high).all():
-        errors.append(f"household consumption missing or outside {low}-{high} litres per day")
+        errors.append(f"household consumption missing or outside {low}-{high} liters per day")
     if supply.duplicated(["region_code", "year"]).any():
         errors.append("duplicated region-years")
     if errors:

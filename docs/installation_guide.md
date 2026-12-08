@@ -65,7 +65,8 @@ python -m etl.extract_ine_municipalities --year 2026
 | `extract_grid_substations.py` | Red Eléctrica, official list of transmission network nodes; OpenStreetMap (Overpass API), substation locations | `data/processed/substations.parquet`, `data/processed/fact_grid_access.parquet` |
 | `extract_miteco_reservoirs.py` | MITECO, weekly hydrological bulletin: peninsular reservoirs over 5 hm³ and their weekly stored volume since 1988 | `data/processed/reservoirs.parquet`, `data/processed/fact_water.parquet`, `data/processed/fact_reservoir_access.parquet` |
 | `extract_miteco_water_status.py` | MITECO, status of surface and groundwater bodies in the river basin management plans 2022-2027 | `data/processed/fact_water_status.parquet` |
-| `extract_ine_water.py` | INE table 48779, public water supply per region in litres per inhabitant and day | `data/processed/fact_water_supply_region.parquet` |
+| `extract_ine_water.py` | INE table 48779, public water supply per region in liters per inhabitant and day | `data/processed/fact_water_supply_region.parquet` |
+| `extract_ign_transport.py` | IGN national transport networks (IDEE OGC API Features): motorways and dual carriageways, airports and ports of general interest | `data/processed/fact_transport.parquet` |
 
 The first run downloads the AEMET climate data in about 250 requests of 15 days each, which takes 10 to 20 minutes because AEMET limits the number of requests per minute. The download can be interrupted at any time: the next run resumes where it stopped. AEMET measures at about 900 stations, so each municipality receives the inverse-distance-weighted average of its four nearest stations, per year and variable. A station-year is used only if it has at least 300 valid days of that variable.
 
@@ -76,6 +77,8 @@ The grid step locates the substations of the transmission network: those of 220 
 REE's maps of the grid capacity available for new demand are not used: REE withdrew them on 26 November 2026, when the new transmission plan was approved, and will publish recalculated values from 27 January 2027. Until then, grid access is measured by the distance to the nearest substation and to the nearest 400 kV substation, and by the substations within 25 km.
 
 The water steps read MITECO's public ArcGIS layers, the same data behind its hydrological bulletin and river basin plan viewers. Each municipality's water reserve is the reservoirs within 100 km: their stored volume, their fill and, as a hydrological drought, any year whose fill is below the 25th percentile of the same reservoirs since 1990. The bulletin covers the mainland only, so the Balearic and Canary Islands, Ceuta and Melilla have no reservoir indicators. Water quality is the share of rivers and lakes within 25 km in good status, and water stress includes whether the municipality lies over an aquifer in poor quantitative status (more water abstracted than recharged).
+
+The transport step measures, from each municipality's centroid, the straight-line distance to the high-capacity road network (motorways and dual carriageways of the main road network), to the nearest airport with an IATA code and to the nearest of the 46 ports of general interest of the State. The logistics access index combines them from 0 to 100: each distance becomes a proximity score `exp(-distance / scale)`, with scales of 10 km for motorways, 50 km for airports and 100 km for ports, weighted 50 %, 25 % and 25 %.
 
 ## Building the Data Warehouse
 
