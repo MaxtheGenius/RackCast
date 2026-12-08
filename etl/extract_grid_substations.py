@@ -57,6 +57,12 @@ nwr["power"="substation"]["voltage"~"(^|;)(66000|110000|132000|220000|400000)(;|
 out center tags;
 """
 OVERPASS_TIMEOUT_SECONDS = 360
+# Overpass servers refuse anonymous scripts: they ask clients to identify
+# themselves with a descriptive User-Agent.
+OVERPASS_HEADERS = {
+    "User-Agent": "RackCast/1.0 (academic data pipeline; https://github.com/MaxtheGenius/RackCast)",
+    "Accept": "application/json",
+}
 
 REE_NODES_RAW_PATH = RAW_DIR / "ree" / "transmission_nodes.xlsx"
 OSM_RAW_PATH = RAW_DIR / "osm" / "substations.json"
@@ -94,11 +100,17 @@ def _download_osm(destination: Path) -> Path:
         for endpoint in OVERPASS_ENDPOINTS:
             try:
                 logger.info("Querying OpenStreetMap substations at %s (attempt %d)", endpoint, attempt)
-                response = requests.post(endpoint, data={"data": OVERPASS_QUERY}, timeout=OVERPASS_TIMEOUT_SECONDS)
-                response.raise_for_status()
+                response = requests.post(
+                    endpoint,
+                    data={"data": OVERPASS_QUERY},
+                    headers=OVERPASS_HEADERS,
+                    timeout=OVERPASS_TIMEOUT_SECONDS,
+                )
+                if not response.ok:
+                    raise ValueError(f"HTTP {response.status_code}: {response.text[:120]!r}")
                 answer = response.json()  # an overloaded server answers with HTML
                 if len(answer.get("elements", [])) < SUBSTATION_COUNT_RANGE[0]:
-                    raise ValueError("incomplete answer")
+                    raise ValueError(f"incomplete answer: {answer.get('remark', '')[:120]!r}")
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 temporary = destination.with_name(destination.name + ".part")
                 temporary.write_text(json.dumps(answer, ensure_ascii=False), encoding="utf-8")
@@ -107,7 +119,7 @@ def _download_osm(destination: Path) -> Path:
                 return destination
             except (requests.RequestException, ValueError) as error:
                 last_error = error
-                logger.warning("Overpass server unavailable (%s)", type(error).__name__)
+                logger.warning("Overpass server unavailable (%s)", str(error)[:160] or type(error).__name__)
         time.sleep(30 * attempt)
     raise RuntimeError(
         "No Overpass server answered. Run the query in OVERPASS_QUERY at "
