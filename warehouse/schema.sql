@@ -82,12 +82,27 @@ CREATE TABLE IF NOT EXISTS fact_climate (
     municipality_code       VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
     year                    INTEGER    NOT NULL,
     mean_temperature_c      DOUBLE,
-    record_max_temperature_c DOUBLE,
+    max_temperature_c       DOUBLE,
     relative_humidity_pct   DOUBLE,
     extreme_heat_days       INTEGER,
     mean_wind_speed_ms      DOUBLE,
     PRIMARY KEY (municipality_code, year)
 );
+
+-- Climate of the whole reference period per municipality: averages of the
+-- annual values and the highest temperature recorded in any year.
+CREATE OR REPLACE VIEW climate_normals AS
+SELECT
+    municipality_code,
+    MIN(year)                              AS period_start,
+    MAX(year)                              AS period_end,
+    ROUND(AVG(mean_temperature_c), 1)      AS mean_temperature_c,
+    MAX(max_temperature_c)                 AS record_max_temperature_c,
+    ROUND(AVG(relative_humidity_pct), 1)   AS relative_humidity_pct,
+    ROUND(AVG(extreme_heat_days), 1)       AS extreme_heat_days,
+    ROUND(AVG(mean_wind_speed_ms), 2)      AS mean_wind_speed_ms
+FROM fact_climate
+GROUP BY municipality_code;
 
 CREATE TABLE IF NOT EXISTS fact_telecom (
     municipality_code       VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),

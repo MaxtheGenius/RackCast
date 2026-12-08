@@ -71,3 +71,29 @@ def test_nearest_distance_picks_closest_target() -> None:
 def test_nearest_distance_requires_targets() -> None:
     with pytest.raises(ValueError):
         nearest_distance_km(np.array([40.0]), np.array([-3.0]), np.array([]), np.array([]))
+
+
+def test_inverse_distance_weighting_prefers_closer_stations() -> None:
+    from etl.geo import inverse_distance_weighting
+
+    estimates = inverse_distance_weighting(
+        np.array([40.0, 40.0]),
+        np.array([-3.0, -2.9]),
+        np.array([40.0, 40.0, 41.0, 30.0]),
+        np.array([-3.0, -2.0, -3.0, 0.0]),
+        np.array([10.0, 20.0, 30.0, np.nan]),
+        neighbours=3,
+    )
+    # The first origin sits on a station and takes its value.
+    assert estimates[0] == pytest.approx(10.0)
+    # The second is nearest to the 10-degree station, so its estimate stays close to 10.
+    assert 10.0 < estimates[1] < 15.0
+
+
+def test_inverse_distance_weighting_requires_values() -> None:
+    from etl.geo import inverse_distance_weighting
+
+    with pytest.raises(ValueError):
+        inverse_distance_weighting(
+            np.array([40.0]), np.array([-3.0]), np.array([41.0]), np.array([-3.0]), np.array([np.nan])
+        )

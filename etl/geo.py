@@ -142,3 +142,50 @@ def nearest_distance_km(
         nearest[start:stop] = matrix.argmin(axis=1)
         distances[start:stop] = matrix.min(axis=1)
     return distances, nearest
+
+
+def inverse_distance_weighting(
+    origin_latitudes: np.ndarray,
+    origin_longitudes: np.ndarray,
+    target_latitudes: np.ndarray,
+    target_longitudes: np.ndarray,
+    target_values: np.ndarray,
+    neighbours: int = 4,
+    power: float = 2.0,
+    chunk_size: int = 512,
+) -> np.ndarray:
+    """Estimate a value at each origin from the nearest measured targets.
+
+    Each origin takes the average of its ``neighbours`` nearest targets,
+    weighted by ``1 / distance ** power``, so closer measurements count more.
+    An origin that coincides with a target (closer than 10 metres) takes that
+    target's value. Targets without a value (NaN) are ignored.
+
+    Used to turn weather-station measurements into municipal values.
+    """
+    origin_latitudes = np.asarray(origin_latitudes, dtype=float)
+    origin_longitudes = np.asarray(origin_longitudes, dtype=float)
+    target_values = np.asarray(target_values, dtype=float)
+    valid = ~np.isnan(target_values)
+    target_latitudes = np.asarray(target_latitudes, dtype=float)[valid]
+    target_longitudes = np.asarray(target_longitudes, dtype=float)[valid]
+    target_values = target_values[valid]
+    if target_values.size == 0:
+        raise ValueError("No target points with a value to interpolate from.")
+    neighbours = min(neighbours, target_values.size)
+
+    estimates = np.empty(origin_latitudes.size)
+    for start in range(0, origin_latitudes.size, chunk_size):
+        stop = start + chunk_size
+        matrix = haversine_km(
+            origin_latitudes[start:stop, None],
+            origin_longitudes[start:stop, None],
+            target_latitudes[None, :],
+            target_longitudes[None, :],
+        )
+        nearest = np.argpartition(matrix, neighbours - 1, axis=1)[:, :neighbours]
+        distances = np.take_along_axis(matrix, nearest, axis=1)
+        values = target_values[nearest]
+        weights = 1.0 / np.maximum(distances, 0.01) ** power
+        estimates[start:stop] = (weights * values).sum(axis=1) / weights.sum(axis=1)
+    return estimates

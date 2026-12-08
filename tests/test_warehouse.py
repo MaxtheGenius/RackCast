@@ -134,3 +134,29 @@ def test_geography_and_density(tmp_path) -> None:
     ).fetchone()[0]
     assert latitude == pytest.approx(40.4653)
     assert density == pytest.approx(5000.0)
+
+
+def test_climate_normals_view(tmp_path) -> None:
+    """The view averages the annual climate and keeps the record maximum."""
+    pd.DataFrame(
+        {
+            "municipality_code": ["28079", "28079"],
+            "year": [2024, 2025],
+            "mean_temperature_c": [15.0, 16.0],
+            "max_temperature_c": [40.1, 41.5],
+            "relative_humidity_pct": [55.0, 57.0],
+            "extreme_heat_days": [20, 30],
+            "mean_wind_speed_ms": [2.0, 3.0],
+        }
+    ).to_parquet(tmp_path / "fact_climate.parquet", index=False)
+
+    connection = duckdb.connect()
+    build_warehouse.create_schema(connection)
+    build_warehouse.load_dimensions(connection, _sample_municipalities())
+    build_warehouse.load_facts(connection, processed_dir=tmp_path)
+
+    row = connection.execute(
+        "SELECT period_start, period_end, mean_temperature_c, record_max_temperature_c, extreme_heat_days "
+        "FROM climate_normals WHERE municipality_code = '28079'"
+    ).fetchone()
+    assert row == (2024, 2025, 15.5, 41.5, 25.0)
