@@ -33,6 +33,25 @@ def _write_ine_file(path: Path, rows: list[tuple[str, ...]]) -> Path:
     return path
 
 
+def _write_per_province_file(path: Path) -> Path:
+    """Write an Excel file with the current INE layout: one sheet per province."""
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    provinces = {
+        "08": ("Barcelona", [("08", "019", "3", "Barcelona"), ("08", "101", "1", "Hospitalet de Llobregat, L'")]),
+        "28": ("Madrid", [("28", "079", "6", "Madrid")]),
+    }
+    for code, (name, rows) in provinces.items():
+        sheet = workbook.create_sheet(code)
+        sheet.append(["Relación de municipios y códigos a 1 de enero de 2026"])
+        sheet.append([name])
+        sheet.append(["CPRO", "CMUN", "DC", "NOMBRE"])
+        for row in rows:
+            sheet.append(list(row))
+    workbook.save(path)
+    return path
+
+
 @pytest.fixture()
 def sample_file(tmp_path: Path) -> Path:
     return _write_ine_file(tmp_path / "municipalities_2026.xlsx", SAMPLE_ROWS)
@@ -70,6 +89,18 @@ def test_transform_builds_codes_and_names(sample_file: Path) -> None:
 
     hospitalet = frame.set_index("municipality_code").loc["08101"]
     assert hospitalet["municipality_display_name"] == "L'Hospitalet de Llobregat"
+
+
+def test_transform_reads_one_sheet_per_province(tmp_path: Path) -> None:
+    """The current INE file has one sheet per province and no region column."""
+    path = _write_per_province_file(tmp_path / "per_province.xlsx")
+    frame = ine.transform(path, check_row_count=False).set_index("municipality_code")
+
+    assert list(frame.index) == ["08019", "08101", "28079"]
+    assert frame.loc["08019", "region_code"] == "09"
+    assert frame.loc["08019", "region_display_name"] == "Cataluña"
+    assert frame.loc["28079", "region_display_name"] == "Comunidad de Madrid"
+    assert frame.loc["08101", "municipality_display_name"] == "L'Hospitalet de Llobregat"
 
 
 def test_transform_pads_numeric_codes(tmp_path: Path) -> None:
