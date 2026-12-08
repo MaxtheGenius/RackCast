@@ -5,10 +5,11 @@ Source: Instituto Geográfico Nacional (IGN), national transport networks
 the IDEE OGC API Features (https://api-features.idee.es). No key is needed.
 Three collections are used:
 
-    - ``roadlink``: road sections. The high-capacity network is kept:
-      motorways (``motorway``) and dual carriageways of the main road network
-      (``dualCarriageway`` with ``functionalclass=mainRoad``), which together
-      cover Spain's autopistas and autovías;
+    - ``roadlink``: road sections. The interurban high-capacity network is
+      kept: motorways (``motorway``) and dual carriageways of the main road
+      network (``dualCarriageway`` with ``functionalclass=mainRoad``), which
+      together cover Spain's autopistas and autovías. Urban dual
+      carriageways have no road class in the IGN data and are left out;
     - ``aerodromenode``: aerodromes. Airports with an IATA code are kept,
       which are those open to commercial traffic; heliports are excluded;
     - ``portnode``: ports. The 46 ports of general interest of the State
@@ -272,9 +273,10 @@ def validate(transport: pd.DataFrame, road_sections: int, airport_frame: pd.Data
     reference = transport.set_index("municipality_code")
     if "28079" in reference.index:
         madrid = reference.loc["28079"]
-        # Madrid is crossed by motorways, Barajas is about 12 km from its
-        # centroid and the nearest port is more than 250 km away.
-        if madrid["nearest_highway_km"] > 3 or madrid["nearest_airport_km"] > 20 or madrid["nearest_port_km"] < 250:
+        # The interurban motorways start within a few kilometers of Madrid's
+        # centroid (urban roads such as the M-30 have no road class in the IGN
+        # data), Barajas is about 12 km away and the nearest port over 250 km.
+        if madrid["nearest_highway_km"] > 10 or madrid["nearest_airport_km"] > 20 or madrid["nearest_port_km"] < 250:
             errors.append("unexpected distances for Madrid")
     if errors:
         raise ValueError("Transport validation failed: " + "; ".join(errors))
