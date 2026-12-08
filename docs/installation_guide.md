@@ -43,6 +43,7 @@ python -m etl.extract_ine_municipalities --year 2026
 |---|---|---|
 | `extract_ine_municipalities.py` | INE, list of municipalities and their codes on 1 January | `data/processed/dim_municipality.parquet` |
 | `extract_ine_population.py` | INE table 29005, official Municipal Register population by municipality, 1996 onwards | `data/processed/fact_demographics.parquet` |
+| `extract_gisco_geography.py` | Eurostat GISCO, Local Administrative Units 2024 (municipal boundaries and areas) | `data/processed/municipality_geography.parquet`, `data/processed/municipalities.geojson` |
 
 ## Building the Data Warehouse
 
@@ -53,6 +54,8 @@ python -m warehouse.build_warehouse
 ```
 
 All tables use the 5-digit INE municipality code (`municipality_code`) as the join key.
+
+Municipal coordinates (centroids) and areas are added to `dim_municipality` from `municipality_geography.parquet`. After loading, the build derives metrics that combine sources, such as population density (population divided by area).
 
 Every fact table `fact_<domain>` is loaded automatically from `data/processed/fact_<domain>.parquet` when that file exists. A new ETL step only has to write its Parquet file with column names that match `warehouse/schema.sql`; a column the schema does not define stops the build with an error.
 ## Training the models

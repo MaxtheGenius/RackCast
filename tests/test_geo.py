@@ -1,0 +1,73 @@
+"""Tests for the geometry helpers."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from etl.geo import TopoJSONDecoder, haversine_km, nearest_distance_km, polygon_centroid
+
+
+def _square(x0: float, y0: float, size: float) -> np.ndarray:
+    return np.array([[x0, y0], [x0 + size, y0], [x0 + size, y0 + size], [x0, y0 + size], [x0, y0]])
+
+
+def test_centroid_of_square() -> None:
+    latitude, longitude = polygon_centroid([[_square(-4.0, 40.0, 2.0)]])
+    assert latitude == pytest.approx(41.0)
+    assert longitude == pytest.approx(-3.0)
+
+
+def test_centroid_ignores_orientation_and_subtracts_holes() -> None:
+    outer = _square(0.0, 0.0, 4.0)[::-1]  # clockwise
+    hole = _square(0.0, 0.0, 2.0)  # bottom-left quarter removed
+    latitude, longitude = polygon_centroid([[outer, hole]])
+    # Three remaining unit-2 squares centred at (1, 3), (3, 1) and (3, 3).
+    assert latitude == pytest.approx(7 / 3)
+    assert longitude == pytest.approx(7 / 3)
+
+
+def test_centroid_weights_multipolygon_parts_by_area() -> None:
+    big = _square(0.0, 0.0, 2.0)  # area 4, centre (1, 1)
+    small = _square(10.0, 0.0, 1.0)  # area 1, centre (10.5, 0.5)
+    latitude, longitude = polygon_centroid([[big], [small]])
+    assert longitude == pytest.approx((4 * 1 + 1 * 10.5) / 5)
+    assert latitude == pytest.approx((4 * 1 + 1 * 0.5) / 5)
+
+
+def test_topojson_decoding_with_quantized_and_reversed_arcs() -> None:
+    topology = {
+        "type": "Topology",
+        "transform": {"scale": [0.5, 0.5], "translate": [-4.0, 40.0]},
+        # Arc 0: (0,0) -> (4,0) -> (4,4); arc 1: (0,0) -> (0,4) -> (4,4), stored as deltas.
+        "arcs": [[[0, 0], [4, 0], [0, 4]], [[0, 0], [0, 4], [4, 0]]],
+    }
+    decoder = TopoJSONDecoder(topology)
+    ring = decoder.ring([0, ~1])
+    expected = np.array([[-4, 40], [-2, 40], [-2, 42], [-4, 42], [-4, 40]], dtype=float)
+    np.testing.assert_allclose(ring, expected)
+    polygons = decoder.polygons({"type": "Polygon", "arcs": [[0, ~1]]})
+    assert polygon_centroid(polygons) == pytest.approx((41.0, -3.0))
+
+
+def test_haversine_madrid_barcelona() -> None:
+    # Puerta del Sol to Plaça de Catalunya: about 505 km in a straight line.
+    distance = haversine_km(40.4169, -3.7035, 41.3870, 2.1700)
+    assert distance == pytest.approx(505, abs=5)
+
+
+def test_nearest_distance_picks_closest_target() -> None:
+    distances, nearest = nearest_distance_km(
+        np.array([40.0, 41.0]),
+        np.array([-3.0, 2.0]),
+        np.array([41.0, 40.0, 30.0]),
+        np.array([2.0, -3.0, 0.0]),
+        chunk_size=1,
+    )
+    assert list(nearest) == [1, 0]
+    np.testing.assert_allclose(distances, [0.0, 0.0], atol=1e-9)
+
+
+def test_nearest_distance_requires_targets() -> None:
+    with pytest.raises(ValueError):
+        nearest_distance_km(np.array([40.0]), np.array([-3.0]), np.array([]), np.array([]))

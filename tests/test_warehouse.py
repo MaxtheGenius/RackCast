@@ -103,3 +103,34 @@ def test_load_facts_rejects_unknown_columns(tmp_path) -> None:
     )
     with pytest.raises(ValueError, match="typo_column"):
         build_warehouse.load_facts(connection, processed_dir=tmp_path)
+
+
+def test_geography_and_density(tmp_path) -> None:
+    """Coordinates reach dim_municipality and density is derived from the area."""
+    pd.DataFrame(
+        {
+            "municipality_code": ["28079", "08019"],
+            "latitude": [40.4653, 41.4009],
+            "longitude": [-3.6965, 2.1511],
+            "area_km2": [605.0, 101.3],
+        }
+    ).to_parquet(tmp_path / "municipality_geography.parquet", index=False)
+    pd.DataFrame(
+        {"municipality_code": ["28079"], "year": [2026], "population": [3_025_000]}
+    ).to_parquet(tmp_path / "fact_demographics.parquet", index=False)
+
+    connection = duckdb.connect()
+    build_warehouse.create_schema(connection)
+    municipalities = build_warehouse.attach_geography(_sample_municipalities(), processed_dir=tmp_path)
+    build_warehouse.load_dimensions(connection, municipalities)
+    build_warehouse.load_facts(connection, processed_dir=tmp_path)
+    build_warehouse.derive_metrics(connection)
+
+    latitude = connection.execute(
+        "SELECT latitude FROM dim_municipality WHERE municipality_code = '28079'"
+    ).fetchone()[0]
+    density = connection.execute(
+        "SELECT population_density_km2 FROM fact_demographics WHERE municipality_code = '28079'"
+    ).fetchone()[0]
+    assert latitude == pytest.approx(40.4653)
+    assert density == pytest.approx(5000.0)

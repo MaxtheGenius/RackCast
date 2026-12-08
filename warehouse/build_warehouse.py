@@ -33,6 +33,7 @@ MUNICIPALITY_COLUMNS = [
     "region_code",
     "reference_year",
 ]
+GEOGRAPHY_COLUMNS = ["latitude", "longitude", "area_km2"]
 
 
 def create_schema(connection: duckdb.DuckDBPyConnection, schema_path: Path = SCHEMA_PATH) -> None:
@@ -54,7 +55,8 @@ def load_dimensions(connection: duckdb.DuckDBPyConnection, municipalities: pd.Da
         [(code, official, display, region) for code, (official, display, region) in PROVINCES.items()],
         columns=["province_code", "province_name", "province_display_name", "region_code"],
     )
-    municipalities = municipalities[MUNICIPALITY_COLUMNS]
+    columns = MUNICIPALITY_COLUMNS + [column for column in GEOGRAPHY_COLUMNS if column in municipalities]
+    municipalities = municipalities[columns]
 
     connection.register("regions_frame", regions)
     connection.register("provinces_frame", provinces)
@@ -62,7 +64,7 @@ def load_dimensions(connection: duckdb.DuckDBPyConnection, municipalities: pd.Da
     connection.execute("INSERT INTO dim_region SELECT * FROM regions_frame")
     connection.execute("INSERT INTO dim_province SELECT * FROM provinces_frame")
     connection.execute(
-        f"INSERT INTO dim_municipality ({', '.join(MUNICIPALITY_COLUMNS)}) "
+        f"INSERT INTO dim_municipality ({', '.join(columns)}) "
         "SELECT * FROM municipalities_frame"
     )
 
@@ -115,6 +117,36 @@ def load_facts(connection: duckdb.DuckDBPyConnection, processed_dir: Path = PROC
         logger.info("%s: %d rows", table, count)
 
 
+def attach_geography(municipalities: pd.DataFrame, processed_dir: Path = PROCESSED_DIR) -> pd.DataFrame:
+    """Add centroid coordinates and area to the municipalities, if available."""
+    path = processed_dir / "municipality_geography.parquet"
+    if not path.exists():
+        logger.warning("No geography file found; coordinates and areas stay empty.")
+        return municipalities
+    geography = pd.read_parquet(path, columns=["municipality_code"] + GEOGRAPHY_COLUMNS)
+    return municipalities.merge(geography, on="municipality_code", how="left")
+
+
+def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
+    """Compute metrics that combine several sources once everything is loaded.
+
+    - ``fact_demographics.population_density_km2``: population divided by the
+      municipality's area.
+    """
+    connection.execute(
+        """
+        UPDATE fact_demographics AS d
+        SET population_density_km2 = ROUND(d.population / m.area_km2, 2)
+        FROM dim_municipality AS m
+        WHERE m.municipality_code = d.municipality_code AND m.area_km2 > 0
+        """
+    )
+    filled = connection.execute(
+        "SELECT COUNT(*) FROM fact_demographics WHERE population_density_km2 IS NOT NULL"
+    ).fetchone()[0]
+    logger.info("Derived population density for %d rows", filled)
+
+
 def build(warehouse_path: Path = WAREHOUSE_PATH) -> Path:
     """Rebuild the warehouse file and load all available data into it."""
     municipalities_path = PROCESSED_DIR / "dim_municipality.parquet"
@@ -129,8 +161,9 @@ def build(warehouse_path: Path = WAREHOUSE_PATH) -> Path:
 
     with duckdb.connect(str(warehouse_path)) as connection:
         create_schema(connection)
-        load_dimensions(connection, pd.read_parquet(municipalities_path))
+        load_dimensions(connection, attach_geography(pd.read_parquet(municipalities_path)))
         load_facts(connection)
+        derive_metrics(connection)
     logger.info("Warehouse ready at %s", warehouse_path)
     return warehouse_path
 
