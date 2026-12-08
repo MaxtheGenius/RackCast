@@ -68,11 +68,11 @@ GENERAL_INTEREST_PORTS = [
     "Puerto de Vigo y su ría", "Puerto de Vilagarcía de Arousa y su ría",
 ]
 # Road vertices closer than this to the previous kept vertex are dropped:
-# enough detail for distances to the nearest kilometre, and far fewer points.
+# enough detail for distances to the nearest kilometer, and far fewer points.
 VERTEX_SPACING_DEG = 0.005
 
 # Distance scales of the logistics index (km): a motorway is useful within
-# a few kilometres, an airport or a port within an hour or two by road.
+# a few kilometers, an airport or a port within an hour or two by road.
 INDEX_SCALES_KM = {"highway": 10.0, "airport": 50.0, "port": 100.0}
 INDEX_WEIGHTS = {"highway": 0.5, "airport": 0.25, "port": 0.25}
 

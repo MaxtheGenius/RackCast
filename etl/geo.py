@@ -103,7 +103,7 @@ def haversine_km(
     latitude_2: np.ndarray | float,
     longitude_2: np.ndarray | float,
 ) -> np.ndarray:
-    """Great-circle distance in kilometres between points (vectorized)."""
+    """Great-circle distance in kilometers between points (vectorized)."""
     lat1, lon1, lat2, lon2 = (np.radians(np.asarray(value, dtype=float)) for value in (latitude_1, longitude_1, latitude_2, longitude_2))
     a = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
     return 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
