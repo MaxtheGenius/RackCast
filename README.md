@@ -68,6 +68,13 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+Run the data pipeline (downloads the sources into the Data Lake and rebuilds the Data Warehouse) and the tests:
+
+```bash
+python -m etl.run_pipeline
+python -m pytest
+```
+
 Full installation and deployment steps are in the [installation guide](docs/installation_guide.md).
 
 ## Deliverables

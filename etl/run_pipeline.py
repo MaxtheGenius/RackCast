@@ -1,0 +1,42 @@
+"""Run the complete RackCast data pipeline: every ETL step, then the warehouse build.
+
+New ETL scripts are added to ``STEPS`` in the order they must run. Each step
+exposes a ``run(year, force)`` function.
+
+Usage:
+    python -m etl.run_pipeline [--year 2026] [--force]
+"""
+
+from __future__ import annotations
+
+import argparse
+
+from etl import extract_ine_municipalities
+from etl.config import REFERENCE_YEAR
+from etl.utils import get_logger
+from warehouse import build_warehouse
+
+# The master municipality table must run first: every other step joins to it.
+STEPS = [
+    ("INE municipalities", extract_ine_municipalities.run),
+]
+
+logger = get_logger("pipeline")
+
+
+def main(year: int = REFERENCE_YEAR, force: bool = False) -> None:
+    """Run every ETL step in order and rebuild the Data Warehouse."""
+    for name, step in STEPS:
+        logger.info("Step: %s", name)
+        step(year, force=force)
+    logger.info("Step: Data Warehouse build")
+    build_warehouse.build()
+    logger.info("Pipeline finished")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the RackCast data pipeline.")
+    parser.add_argument("--year", type=int, default=REFERENCE_YEAR)
+    parser.add_argument("--force", action="store_true", help="download every source again")
+    arguments = parser.parse_args()
+    main(arguments.year, force=arguments.force)
