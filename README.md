@@ -80,4 +80,4 @@ Full installation and deployment steps are in the [installation guide](docs/inst
 
 ## Author
 
-[Your name] · [your GitHub username]
+Created by Maxime Pol Marcet ([@MaxtheGenius](https://github.com/MaxtheGenius)).
