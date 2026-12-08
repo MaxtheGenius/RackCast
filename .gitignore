@@ -1,0 +1,21 @@
+# Environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.env
+
+# Data (the Data Lake and Data Warehouse are not versioned)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+warehouse/*.duckdb
+warehouse/*.duckdb.wal
+
+# System
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

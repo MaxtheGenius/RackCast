@@ -1,0 +1,83 @@
+<p align="center">
+  <img src="docs/assets/RackCastLogoAndTaglineWhite.svg" alt="RackCast — Forecast your footprint" width="520">
+</p>
+
+# RackCast
+
+**A Big Data platform that predicts how viable it is to build a data center in any municipality in Spain.**
+
+Project 3 · Professional Training Master's Degree in Artificial Intelligence and Big Data (Stucom).
+
+---
+
+## What it does
+
+RackCast combines territorial data (demographics, energy, water, climate, telecommunications, transport, land, and socioeconomic and environmental impact) with the parameters of a data center (infrastructure, energy and water consumption, connectivity and economics) to:
+
+- Calculate an **overall viability score** for each municipality.
+- Simulate **scenarios** by changing the data center's characteristics.
+- Forecast **short- and medium-term trends** (10-year electricity demand, operating costs, return on investment).
+- Present the results in **interactive dashboards** for decision-making.
+
+## Architecture
+
+```
+Open data sources ──► ETL (Python) ──► Data Lake ──► Data Warehouse ──► ML models ──► Simulator + Dashboards
+ INE, REE, MITECO,     etl/             data/raw        warehouse/          models/        app/
+ AEMET, CNMC, ...                       data/processed  (DuckDB, star schema)
+```
+
+| Layer | Technology | Folder |
+|---|---|---|
+| Ingestion and ETL | Python, pandas, requests | `etl/` |
+| Data Lake | Original files + Parquet | `data/raw`, `data/processed` |
+| Data Warehouse | DuckDB (star schema) | `warehouse/` |
+| Exploratory data analysis | Jupyter, pandas, Plotly | `notebooks/` |
+| Machine learning | scikit-learn, LightGBM | `models/` |
+| Time series | statsmodels (ARIMA / ETS) | `models/` |
+| Simulator and dashboards | Streamlit, Plotly | `app/` |
+
+## Repository structure
+
+```
+RackCast/
+├── data/
+│   ├── raw/            # Data Lake: original data as downloaded (not versioned)
+│   └── processed/      # Data Lake: clean data in Parquet (not versioned)
+├── warehouse/          # Data Warehouse schema and build scripts (DuckDB)
+├── etl/                # One script per data source, plus the orchestrator
+├── notebooks/          # Exploratory data analysis and correlations
+├── models/             # Viability model and time series forecasts
+├── app/                # Simulator and dashboards (Streamlit)
+├── tests/              # Tests
+└── docs/               # Installation guide, user guide and assets
+```
+
+## Getting started
+
+```bash
+git clone https://github.com/MaxtheGenius/RackCast.git
+cd RackCast
+
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# Linux / macOS
+source .venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+Full installation and deployment steps are in the [installation guide](docs/installation_guide.md).
+
+## Deliverables
+
+- [ ] Project specification document (data sources, dashboard, data analysis, data visualization, data management and storage)
+- [ ] Working prototype of the prediction platform (this repository)
+- [ ] Video of the system running through several test cases
+- [ ] Installation and deployment guide
+- [ ] End-user guide
+
+## Author
+
+[Your name] · [your GitHub username]
