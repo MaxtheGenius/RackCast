@@ -3,8 +3,9 @@
 The warehouse is a derived artifact: it is rebuilt from scratch on every
 run from the processed zone of the Data Lake, so the build is repeatable and
 never leaves stale rows behind. It creates every table in
-``warehouse/schema.sql`` and loads the dimensions from
-``data/processed/dim_municipality.parquet``.
+``warehouse/schema.sql``, loads the dimensions from
+``data/processed/dim_municipality.parquet`` and loads every fact table whose
+Parquet file exists in ``data/processed/``.
 
 Usage:
     python -m warehouse.build_warehouse
@@ -70,6 +71,50 @@ def load_dimensions(connection: duckdb.DuckDBPyConnection, municipalities: pd.Da
         logger.info("%s: %d rows", table, count)
 
 
+def load_facts(connection: duckdb.DuckDBPyConnection, processed_dir: Path = PROCESSED_DIR) -> None:
+    """Load every fact table that has a Parquet file in the processed zone.
+
+    Each fact table ``fact_<domain>`` is filled from
+    ``data/processed/fact_<domain>.parquet`` when that file exists, so a new
+    ETL step only has to write its file. Columns are matched by name; columns
+    of the table that the file does not provide stay empty (NULL). A file
+    column that the table does not have is an error, because it would be lost
+    silently otherwise.
+    """
+    tables = [
+        row[0]
+        for row in connection.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_name LIKE 'fact_%' ORDER BY table_name"
+        ).fetchall()
+    ]
+    for table in tables:
+        path = processed_dir / f"{table}.parquet"
+        if not path.exists():
+            continue
+        frame = pd.read_parquet(path)
+        table_columns = [
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = ? ORDER BY ordinal_position",
+                [table],
+            ).fetchall()
+        ]
+        extra = sorted(set(frame.columns) - set(table_columns))
+        if extra:
+            raise ValueError(f"{path.name} has columns that {table} does not define: {extra}")
+
+        columns = [column for column in table_columns if column in frame.columns]
+        connection.register("fact_frame", frame[columns])
+        connection.execute(
+            f"INSERT INTO {table} ({', '.join(columns)}) SELECT {', '.join(columns)} FROM fact_frame"
+        )
+        connection.unregister("fact_frame")
+        count = connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        logger.info("%s: %d rows", table, count)
+
+
 def build(warehouse_path: Path = WAREHOUSE_PATH) -> Path:
     """Rebuild the warehouse file and load all available data into it."""
     municipalities_path = PROCESSED_DIR / "dim_municipality.parquet"
@@ -85,6 +130,7 @@ def build(warehouse_path: Path = WAREHOUSE_PATH) -> Path:
     with duckdb.connect(str(warehouse_path)) as connection:
         create_schema(connection)
         load_dimensions(connection, pd.read_parquet(municipalities_path))
+        load_facts(connection)
     logger.info("Warehouse ready at %s", warehouse_path)
     return warehouse_path
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import argparse
 
-from etl import extract_ine_municipalities
+from etl import extract_ine_municipalities, extract_ine_population
 from etl.config import REFERENCE_YEAR
 from etl.utils import get_logger
 from warehouse import build_warehouse
@@ -19,6 +19,7 @@ from warehouse import build_warehouse
 # The master municipality table must run first: every other step joins to it.
 STEPS = [
     ("INE municipalities", extract_ine_municipalities.run),
+    ("INE population", extract_ine_population.run),
 ]
 
 logger = get_logger("pipeline")

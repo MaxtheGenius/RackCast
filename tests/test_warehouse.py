@@ -70,3 +70,36 @@ def test_fact_rejects_unknown_municipality() -> None:
     build_warehouse.load_dimensions(connection, _sample_municipalities())
     with pytest.raises(duckdb.ConstraintException):
         connection.execute("INSERT INTO fact_climate (municipality_code, year) VALUES ('99999', 2025)")
+
+
+def test_load_facts_from_processed_zone(tmp_path) -> None:
+    """A fact Parquet file in the processed zone is loaded into its table."""
+    connection = duckdb.connect()
+    build_warehouse.create_schema(connection)
+    build_warehouse.load_dimensions(connection, _sample_municipalities())
+    pd.DataFrame(
+        {
+            "municipality_code": ["28079", "08019"],
+            "year": [2026, 2026],
+            "population": [3_486_621, 1_700_000],
+            "population_change_pct": [10.14, None],
+        }
+    ).to_parquet(tmp_path / "fact_demographics.parquet", index=False)
+
+    build_warehouse.load_facts(connection, processed_dir=tmp_path)
+
+    row = connection.execute(
+        "SELECT population, population_density_km2 FROM fact_demographics WHERE municipality_code = '28079'"
+    ).fetchone()
+    assert row == (3_486_621, None)
+
+
+def test_load_facts_rejects_unknown_columns(tmp_path) -> None:
+    connection = duckdb.connect()
+    build_warehouse.create_schema(connection)
+    build_warehouse.load_dimensions(connection, _sample_municipalities())
+    pd.DataFrame({"municipality_code": ["28079"], "year": [2026], "typo_column": [1]}).to_parquet(
+        tmp_path / "fact_demographics.parquet", index=False
+    )
+    with pytest.raises(ValueError, match="typo_column"):
+        build_warehouse.load_facts(connection, processed_dir=tmp_path)
