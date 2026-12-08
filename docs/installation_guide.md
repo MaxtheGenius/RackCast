@@ -59,8 +59,16 @@ python -m etl.extract_ine_municipalities --year 2026
 | `extract_ine_population.py` | INE table 29005, official Municipal Register population by municipality, 1996 onwards | `data/processed/fact_demographics.parquet` |
 | `extract_gisco_geography.py` | Eurostat GISCO, Local Administrative Units 2024 (municipal boundaries and areas) | `data/processed/municipality_geography.parquet`, `data/processed/municipalities.geojson` |
 | `extract_aemet_climate.py` | AEMET OpenData, station inventory and validated daily climatological values, 2016-2025 | `data/processed/fact_climate.parquet` |
+| `extract_ree_electricity.py` | Red Eléctrica (REData API), electricity demand and renewable and non-renewable generation per region and year, and for Spain per month, 2015-2025 | `data/processed/fact_electricity_region.parquet`, `data/processed/fact_electricity_monthly.parquet` |
+| `extract_grid_substations.py` | Red Eléctrica, official list of transmission network nodes; OpenStreetMap (Overpass API), substation locations | `data/processed/substations.parquet`, `data/processed/fact_grid_access.parquet` |
 
 The first run downloads the AEMET climate data in about 250 requests of 15 days each, which takes 10 to 20 minutes because AEMET limits the number of requests per minute. The download can be interrupted at any time: the next run resumes where it stopped. AEMET measures at about 900 stations, so each municipality receives the inverse-distance-weighted average of its four nearest stations, per year and variable. A station-year is used only if it has at least 300 valid days of that variable.
+
+The REE step makes about 180 short requests, because the API limits the period of each request; it takes a few minutes the first time and resumes if interrupted.
+
+The grid step locates the substations of the transmission network: those of 220 kV or more in OpenStreetMap that are not part of a power plant, railway or factory, plus the island nodes of 66 and 132 kV that match REE's official node list. REE does not publish coordinates, so OpenStreetMap provides them (data © OpenStreetMap contributors, under the Open Database License). The query uses public Overpass servers, which are sometimes overloaded: the step tries several servers and retries. If none answers, run the query shown in `etl/extract_grid_substations.py` at https://overpass-turbo.eu, export the result as raw JSON to `data/raw/osm/substations.json` and run the pipeline again.
+
+REE's maps of the grid capacity available for new demand are not used: REE withdrew them on 26 November 2026, when the new transmission plan was approved, and will publish recalculated values from 27 January 2027. Until then, grid access is measured by the distance to the nearest substation and to the nearest 400 kV substation, and by the substations within 25 km.
 
 ## Building the Data Warehouse
 
@@ -75,6 +83,8 @@ All tables use the 5-digit INE municipality code (`municipality_code`) as the jo
 Municipal coordinates (centroids) and areas are added to `dim_municipality` from `municipality_geography.parquet`. After loading, the build derives metrics that combine sources, such as population density (population divided by area).
 
 The view `climate_normals` summarizes the reference period per municipality: the averages of the annual values and the record maximum temperature.
+
+Municipal electricity consumption (`fact_energy`) is estimated during the build: each region's demand is shared out among its municipalities by population, because no open source publishes municipal consumption for the whole of Spain. The view `energy_profile` brings together, for the latest year, each municipality's estimated consumption, its region's electricity balance and its access to the grid.
 
 Every fact table `fact_<domain>` is loaded automatically from `data/processed/fact_<domain>.parquet` when that file exists. A new ETL step only has to write its Parquet file with column names that match `warehouse/schema.sql`; a column the schema does not define stops the build with an error.
 

@@ -12,6 +12,9 @@ from warehouse import build_warehouse  # noqa: E402
 FACT_TABLES = {
     "fact_demographics",
     "fact_energy",
+    "fact_electricity_region",
+    "fact_electricity_monthly",
+    "fact_grid_access",
     "fact_water",
     "fact_climate",
     "fact_telecom",
@@ -160,3 +163,51 @@ def test_climate_normals_view(tmp_path) -> None:
         "FROM climate_normals WHERE municipality_code = '28079'"
     ).fetchone()
     assert row == (2024, 2025, 15.5, 41.5, 25.0)
+
+
+def test_municipal_consumption_and_energy_profile(tmp_path) -> None:
+    """Regional demand is shared out by population; the view joins the grid."""
+    pd.DataFrame(
+        {
+            "municipality_code": ["28079", "08019"],
+            "year": [2025, 2025],
+            "population": [3_000_000, 1_600_000],
+        }
+    ).to_parquet(tmp_path / "fact_demographics.parquet", index=False)
+    pd.DataFrame(
+        {
+            "region_code": ["13", "09"],
+            "year": [2025, 2025],
+            "demand_mwh": [28_000_000.0, 45_000_000.0],
+            "generation_mwh": [1_400_000.0, 38_000_000.0],
+            "renewable_generation_mwh": [600_000.0, 7_000_000.0],
+            "renewable_share_pct": [42.9, 18.4],
+            "generation_demand_ratio": [0.05, 0.84],
+        }
+    ).to_parquet(tmp_path / "fact_electricity_region.parquet", index=False)
+    pd.DataFrame(
+        {
+            "municipality_code": ["28079"],
+            "nearest_substation_km": [4.1],
+            "nearest_substation_name": ["Fuencarral"],
+            "nearest_substation_kv": [220],
+            "nearest_400kv_substation_km": [30.4],
+            "substations_within_25km": [12],
+            "max_voltage_within_25km_kv": [400],
+        }
+    ).to_parquet(tmp_path / "fact_grid_access.parquet", index=False)
+
+    connection = duckdb.connect()
+    build_warehouse.create_schema(connection)
+    build_warehouse.load_dimensions(connection, _sample_municipalities())
+    build_warehouse.load_facts(connection, processed_dir=tmp_path)
+    build_warehouse.derive_metrics(connection)
+
+    # Each sample municipality is the only one of its region, so it takes all its demand.
+    consumption = dict(connection.execute("SELECT municipality_code, electricity_consumption_mwh FROM fact_energy").fetchall())
+    assert consumption == {"28079": 28_000_000.0, "08019": 45_000_000.0}
+    row = connection.execute(
+        "SELECT year, region_generation_demand_ratio, nearest_substation_km FROM energy_profile "
+        "WHERE municipality_code = '28079'"
+    ).fetchone()
+    assert row == (2025, 0.05, 4.1)

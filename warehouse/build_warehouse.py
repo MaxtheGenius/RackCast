@@ -132,6 +132,9 @@ def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
 
     - ``fact_demographics.population_density_km2``: population divided by the
       municipality's area.
+    - ``fact_energy.electricity_consumption_mwh``: the region's electricity
+      demand multiplied by the municipality's share of the regional
+      population in the same year.
     """
     connection.execute(
         """
@@ -145,6 +148,25 @@ def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
         "SELECT COUNT(*) FROM fact_demographics WHERE population_density_km2 IS NOT NULL"
     ).fetchone()[0]
     logger.info("Derived population density for %d rows", filled)
+
+    # Municipal electricity consumption: the region's demand shared out by
+    # population. An estimate, because no open source publishes municipal
+    # consumption for the whole of Spain.
+    connection.execute(
+        """
+        INSERT INTO fact_energy (municipality_code, year, electricity_consumption_mwh)
+        SELECT
+            d.municipality_code,
+            d.year,
+            ROUND(r.demand_mwh * d.population / SUM(d.population) OVER (PARTITION BY m.region_code, d.year), 1)
+        FROM fact_demographics AS d
+        JOIN dim_municipality AS m ON m.municipality_code = d.municipality_code
+        JOIN fact_electricity_region AS r ON r.region_code = m.region_code AND r.year = d.year
+        WHERE d.population IS NOT NULL
+        """
+    )
+    estimated = connection.execute("SELECT COUNT(*) FROM fact_energy").fetchone()[0]
+    logger.info("Estimated municipal electricity consumption for %d rows", estimated)
 
 
 def build(warehouse_path: Path = WAREHOUSE_PATH) -> Path:

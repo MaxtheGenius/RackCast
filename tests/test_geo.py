@@ -97,3 +97,22 @@ def test_inverse_distance_weighting_requires_values() -> None:
         inverse_distance_weighting(
             np.array([40.0]), np.array([-3.0]), np.array([41.0]), np.array([-3.0]), np.array([np.nan])
         )
+
+
+def test_locate_points_handles_holes_and_multipolygons() -> None:
+    from etl.geo import locate_points
+
+    def square(x: float, y: float, size: float) -> list[list[float]]:
+        return [[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]]
+
+    features = [
+        {"id": "A", "geometry": {"type": "Polygon", "coordinates": [square(0, 0, 4), square(1, 1, 1)]}},
+        {"id": "B", "geometry": {"type": "MultiPolygon", "coordinates": [[square(10, 0, 1)], [square(20, 0, 1)]]}},
+    ]
+    located = locate_points(
+        np.array([0.5, 1.5, 0.5, 0.5, 5.0]),  # latitudes
+        np.array([0.5, 1.5, 10.5, 20.5, 5.0]),  # longitudes
+        features,
+    )
+    # Inside A; inside A's hole; in each part of B; outside everything.
+    assert located == ["A", None, "B", "B", None]

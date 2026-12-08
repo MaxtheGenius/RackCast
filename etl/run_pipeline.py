@@ -14,8 +14,10 @@ import argparse
 from etl import (
     extract_aemet_climate,
     extract_gisco_geography,
+    extract_grid_substations,
     extract_ine_municipalities,
     extract_ine_population,
+    extract_ree_electricity,
 )
 from etl.config import REFERENCE_YEAR
 from etl.utils import get_logger
@@ -28,6 +30,9 @@ STEPS = [
     ("GISCO geography", extract_gisco_geography.run),
     # Climate interpolates station data, so it needs the municipal coordinates.
     ("AEMET climate", extract_aemet_climate.run),
+    ("REE electricity", extract_ree_electricity.run),
+    # The grid step places substations in municipalities, so it also needs the geography.
+    ("Grid substations", extract_grid_substations.run),
 ]
 
 logger = get_logger("pipeline")

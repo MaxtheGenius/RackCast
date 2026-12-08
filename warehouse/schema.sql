@@ -53,17 +53,48 @@ CREATE TABLE IF NOT EXISTS fact_demographics (
     PRIMARY KEY (municipality_code, year)
 );
 
+-- Electricity consumption per municipality, estimated by the warehouse build
+-- from the regional demand and the municipality's share of the regional
+-- population (REE does not publish municipal consumption).
 CREATE TABLE IF NOT EXISTS fact_energy (
     municipality_code             VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
     year                          INTEGER    NOT NULL,
     electricity_consumption_mwh   DOUBLE,
-    available_generation_mw       DOUBLE,
-    grid_access_capacity_mw       DOUBLE,
-    nearest_substation_km         DOUBLE,
-    transmission_capacity_mw      DOUBLE,
-    renewable_share_pct           DOUBLE,
-    electricity_price_eur_mwh     DOUBLE,
     PRIMARY KEY (municipality_code, year)
+);
+
+-- Demand and generation per region and year (REE).
+CREATE TABLE IF NOT EXISTS fact_electricity_region (
+    region_code               VARCHAR(2) NOT NULL REFERENCES dim_region (region_code),
+    year                      INTEGER    NOT NULL,
+    demand_mwh                DOUBLE,
+    generation_mwh            DOUBLE,
+    renewable_generation_mwh  DOUBLE,
+    renewable_share_pct       DOUBLE,
+    generation_demand_ratio   DOUBLE,
+    PRIMARY KEY (region_code, year)
+);
+
+-- Monthly demand and generation; scope_code "ES" is the whole country.
+CREATE TABLE IF NOT EXISTS fact_electricity_monthly (
+    scope_code                    VARCHAR(2) NOT NULL,
+    year                          INTEGER    NOT NULL,
+    month                         INTEGER    NOT NULL,
+    demand_mwh                    DOUBLE,
+    renewable_generation_mwh      DOUBLE,
+    non_renewable_generation_mwh  DOUBLE,
+    PRIMARY KEY (scope_code, year, month)
+);
+
+-- Access to the transmission network (REE node list and OpenStreetMap).
+CREATE TABLE IF NOT EXISTS fact_grid_access (
+    municipality_code            VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
+    nearest_substation_km        DOUBLE,
+    nearest_substation_name      VARCHAR,
+    nearest_substation_kv        INTEGER,
+    nearest_400kv_substation_km  DOUBLE,
+    substations_within_25km      INTEGER,
+    max_voltage_within_25km_kv   INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS fact_water (
@@ -173,3 +204,30 @@ CREATE TABLE IF NOT EXISTS fact_demand_forecast (
     upper_bound_gwh     DOUBLE,
     PRIMARY KEY (scope_code, forecast_year, model_version)
 );
+
+-- Energy situation of each municipality in the latest year with data:
+-- estimated consumption, its region's electricity balance and grid access.
+CREATE OR REPLACE VIEW energy_profile AS
+WITH latest AS (SELECT MAX(year) AS year FROM fact_electricity_region)
+SELECT
+    m.municipality_code,
+    latest.year,
+    e.electricity_consumption_mwh,
+    r.demand_mwh                AS region_demand_mwh,
+    r.generation_mwh            AS region_generation_mwh,
+    r.renewable_share_pct       AS region_renewable_share_pct,
+    r.generation_demand_ratio   AS region_generation_demand_ratio,
+    g.nearest_substation_km,
+    g.nearest_substation_name,
+    g.nearest_substation_kv,
+    g.nearest_400kv_substation_km,
+    g.substations_within_25km,
+    g.max_voltage_within_25km_kv
+FROM dim_municipality AS m
+CROSS JOIN latest
+LEFT JOIN fact_electricity_region AS r
+    ON r.region_code = m.region_code AND r.year = latest.year
+LEFT JOIN fact_energy AS e
+    ON e.municipality_code = m.municipality_code AND e.year = latest.year
+LEFT JOIN fact_grid_access AS g
+    ON g.municipality_code = m.municipality_code;

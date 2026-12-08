@@ -189,3 +189,59 @@ def inverse_distance_weighting(
         weights = 1.0 / np.maximum(distances, 0.01) ** power
         estimates[start:stop] = (weights * values).sum(axis=1) / weights.sum(axis=1)
     return estimates
+
+
+def _points_in_ring(longitudes: np.ndarray, latitudes: np.ndarray, ring: np.ndarray) -> np.ndarray:
+    """Even-odd test: which points fall inside one closed ring (ray casting)."""
+    x0, y0 = ring[:-1, 0], ring[:-1, 1]
+    x1, y1 = ring[1:, 0], ring[1:, 1]
+    px, py = longitudes[:, None], latitudes[:, None]
+    crosses = (y0 > py) != (y1 > py)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        x_at_y = x0 + (py - y0) * (x1 - x0) / (y1 - y0)
+    return (crosses & (px < x_at_y)).sum(axis=1) % 2 == 1
+
+
+def locate_points(
+    latitudes: np.ndarray,
+    longitudes: np.ndarray,
+    features: list[dict[str, Any]],
+) -> list[str | None]:
+    """Return the ``id`` of the polygon feature that contains each point.
+
+    ``features`` are GeoJSON features with Polygon or MultiPolygon geometry,
+    such as the municipal boundaries written by the geography ETL. Points
+    outside every feature (abroad or at sea) get ``None``. A bounding-box
+    filter keeps the exact test to a few candidate features per point.
+    """
+    latitudes = np.asarray(latitudes, dtype=float)
+    longitudes = np.asarray(longitudes, dtype=float)
+    result: list[str | None] = [None] * latitudes.size
+    pending = np.ones(latitudes.size, dtype=bool)
+
+    for feature in features:
+        geometry = feature["geometry"]
+        polygons = geometry["coordinates"]
+        if geometry["type"] == "Polygon":
+            polygons = [polygons]
+        rings = [np.asarray(ring, dtype=float) for polygon in polygons for ring in polygon]
+        points = np.concatenate(rings)
+        in_box = (
+            pending
+            & (longitudes >= points[:, 0].min())
+            & (longitudes <= points[:, 0].max())
+            & (latitudes >= points[:, 1].min())
+            & (latitudes <= points[:, 1].max())
+        )
+        if not in_box.any():
+            continue
+        candidates = np.flatnonzero(in_box)
+        # A point is inside when it crosses an odd number of ring edges in
+        # total, which handles holes and multi-part features in one rule.
+        inside_count = np.zeros(candidates.size, dtype=int)
+        for ring in rings:
+            inside_count += _points_in_ring(longitudes[candidates], latitudes[candidates], ring)
+        for index in candidates[inside_count % 2 == 1]:
+            result[index] = feature["id"]
+            pending[index] = False
+    return result
