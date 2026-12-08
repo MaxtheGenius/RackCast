@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/RackCastLogoAndTaglineWhite.svg" alt="RackCast — Forecast your footprint" width="520">
+  <img src="docs/assets/RackCastLogoAndTaglineGreen.svg" alt="RackCast — Forecast your footprint" width="520">
 </p>
 
 # RackCast
