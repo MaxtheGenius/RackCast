@@ -496,9 +496,9 @@ def regulatory_risk(municipalities: pd.DataFrame) -> pd.DataFrame:
     1 %, 2 from 5 %); seismic hazard (1 if high, 2 if very high). 0-1
     points is a low risk, 2-3 medium and 4 or more high.
     """
-    natura = municipalities["natura2000_share_pct"].fillna(0)
-    protected = municipalities["protected_area_share_pct"].fillna(0)
-    flood = municipalities["flood_population_t100_pct"].fillna(0)
+    natura = pd.to_numeric(municipalities["natura2000_share_pct"], errors="coerce").fillna(0)
+    protected = pd.to_numeric(municipalities["protected_area_share_pct"], errors="coerce").fillna(0)
+    flood = pd.to_numeric(municipalities["flood_population_t100_pct"], errors="coerce").fillna(0)
     seismic = municipalities["seismic_hazard_band"]
     points = (
         _flag(natura >= 25) + _flag(natura >= 50)
@@ -525,7 +525,7 @@ def connectivity_check(
     """
     distance = municipalities["nearest_major_hub_km"]
     latency = 2 * distance * assumptions.fiber_route_factor / assumptions.fiber_km_per_ms
-    operators = municipalities["network_presences_50km"].fillna(0)
+    operators = pd.to_numeric(municipalities["network_presences_50km"], errors="coerce").fillna(0)
     return pd.DataFrame(
         {
             "latency_ms": latency.round(2),

@@ -245,7 +245,7 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/03_forecasting.ipy
 The application (dashboards and scenario simulator) is a Streamlit app in `app/`. Once the pipeline has built the warehouse, start it from the repository root:
 
 ```bash
-streamlit run app/streamlit_app.py
+python -m streamlit run app/streamlit_app.py
 ```
 
 It opens at http://localhost:8501 with four pages: Overview (key figures and the viability map), Municipality (scores, SHAP drivers, profile and demand forecast), Simulator and Forecasts. The theme and brand colors are in `.streamlit/config.toml`.
@@ -253,7 +253,7 @@ It opens at http://localhost:8501 with four pages: Overview (key figures and the
 The maps draw the municipalities on light map tiles downloaded from CARTO. Without Internet access, start the app with plain backgrounds instead:
 
 ```bash
-RACKCAST_MAP_STYLE=white-bg streamlit run app/streamlit_app.py
+RACKCAST_MAP_STYLE=white-bg python -m streamlit run app/streamlit_app.py
 ```
 
 On Windows PowerShell, set the variable first with `$env:RACKCAST_MAP_STYLE = "white-bg"`.

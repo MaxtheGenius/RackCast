@@ -3,7 +3,7 @@
 Run from the repository root, after the pipeline has built the Data
 Warehouse:
 
-    streamlit run app/streamlit_app.py
+    python -m streamlit run app/streamlit_app.py
 
 Four pages share the data loaded once from the warehouse:
 
