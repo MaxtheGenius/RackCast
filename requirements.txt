@@ -15,8 +15,8 @@ statsmodels>=0.14
 shap>=0.46
 # Visualization and app
 matplotlib>=3.9
-plotly>=5.24
-streamlit>=1.40
+plotly>=6.0
+streamlit>=1.68
 jupyter>=1.1
 # Tests
 pytest>=8.3

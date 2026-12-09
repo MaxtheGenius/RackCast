@@ -200,12 +200,27 @@ They extrapolate ten years ahead the variables that drive a data center's operat
 How they are made:
 
 - every series is modelled on the logarithm (demand, price, population, carbon intensity) or the logit (shares), so forecasts stay positive and shares stay between 0 and 100 %;
-- simple baselines compete with statsmodels models. Monthly demand: seasonal naive, ETS (exponential smoothing) and SARIMA. Yearly series: naive, drift, ETS and ARIMA. Inside ETS and (S)ARIMA the specification is chosen by AICc. Wholesale prices revert to the cost of the marginal technology, so only mean-reverting models compete for the price: the historical mean and a stationary SARIMA;
+- simple baselines compete with statsmodels models. Monthly demand: seasonal naive, ETS (exponential smoothing) and SARIMA. Yearly series: naive, drift, ETS and ARIMA. Inside ETS and (S)ARIMA the specification is chosen by AICc, and (S)ARIMA fits whose moving-average coefficient cannot be told apart from the invertibility boundary are discarded, because such a term turns the model into a fixed trend line with intervals that barely widen. Wholesale prices revert to the cost of the marginal technology, so only mean-reverting models compete for the price: the historical mean and a stationary SARIMA;
 - rolling-origin backtesting picks the method of each group of series: every candidate is trained up to three past origins and forecasts what followed (24 months, or 3 years), and the lowest MAPE wins;
 - the kept method is refitted on the full history and simulated 1,000 times; the intervals are quantiles of the simulated paths, and the yearly values of a monthly series come from the same paths;
 - each year the regional forecasts are scaled to add up to the national one, as the historical series do.
 
 The step takes a few minutes, because it fits about 1,400 small models. It stops with an error if a forecast is missing or negative, if an interval does not contain its forecast, if a share leaves 0-100 %, if the regions do not add up to Spain, if the first forecast year departs from the last observed one by more than 15 % (demand) or 5 % (population), if every statsmodels method fails on the national demand, or if the national demand backtest MAPE exceeds 5 %. Without statsmodels it falls back to the baseline methods and logs a warning.
+
+### Scenario simulator
+
+The simulator (`models/simulator.py`) needs no training: it reads the viability scores, the territorial profiles and the forecasts from the warehouse, and evaluates a data center described by the user in all 8,132 municipalities in under a tenth of a second. It is used by the application, and from Python:
+
+```python
+from models import simulator as sim
+
+context = sim.load_context()
+center = sim.DataCenter(it_power_mw=50, pue=1.25, cooling_type="air", renewable_required_pct=100)
+ranking = sim.simulate(center, context)  # one row per municipality, most suitable first
+outlook, summary = sim.municipality_outlook(center, context, ranking.index[0])  # year by year at the best site
+```
+
+Every assumption it needs beyond the brief's inputs (water use by cooling type, solar and wind yields, network tolls, the electricity tax, construction cost per MW, colocation price, jobs per MW, discount rate) is a field of `sim.Assumptions`, documented with its source and adjustable in the application.
 
 ### Notebooks
 
@@ -226,5 +241,22 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/03_forecasting.ipy
 ```
 
 ## Running the application
+
+The application (dashboards and scenario simulator) is a Streamlit app in `app/`. Once the pipeline has built the warehouse, start it from the repository root:
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
+It opens at http://localhost:8501 with four pages: Overview (key figures and the viability map), Municipality (scores, SHAP drivers, profile and demand forecast), Simulator and Forecasts. The theme and brand colors are in `.streamlit/config.toml`.
+
+The maps draw the municipalities on light map tiles downloaded from CARTO. Without Internet access, start the app with plain backgrounds instead:
+
+```bash
+RACKCAST_MAP_STYLE=white-bg streamlit run app/streamlit_app.py
+```
+
+On Windows PowerShell, set the variable first with `$env:RACKCAST_MAP_STYLE = "white-bg"`.
+
 ## Deployment
 ## Maintenance

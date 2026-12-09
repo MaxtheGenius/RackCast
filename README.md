@@ -76,6 +76,12 @@ python -m etl.run_pipeline --check
 
 The run is also saved to `logs/pipeline.log`.
 
+Then open the dashboards and the scenario simulator:
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
 Full installation and deployment steps are in the [installation guide](docs/installation_guide.md).
 
 ## Deliverables
