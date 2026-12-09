@@ -321,7 +321,7 @@ def test_land_profile_joins_land_and_hazards(tmp_path) -> None:
 def test_socioeconomic_metrics_and_profile(tmp_path) -> None:
     """Aging, education, unemployment rate and company density are derived in the build."""
     pd.DataFrame(
-        {"municipality_code": ["28079"] * 3, "year": [2020, 2022, 2025], "population": [3_300_000, 3_300_000, 3_400_000]}
+        {"municipality_code": ["28079"] * 4, "year": [2018, 2020, 2022, 2025], "population": [3_200_000, 3_300_000, 3_300_000, 3_400_000]}
     ).to_parquet(tmp_path / "fact_demographics.parquet", index=False)
     pd.DataFrame(
         {
@@ -336,7 +336,7 @@ def test_socioeconomic_metrics_and_profile(tmp_path) -> None:
         tmp_path / "fact_education.parquet", index=False
     )
     pd.DataFrame(
-        {"municipality_code": ["28079", "28079"], "year": [2022, 2025], "registered_unemployed": [150_000.0, 130_000.0], "months_below_five": [0, 0]}
+        {"municipality_code": ["28079"] * 3, "year": [2018, 2022, 2025], "registered_unemployed": [160_000.0, 150_000.0, 130_000.0], "months_below_five": [0, 0, 0]}
     ).to_parquet(tmp_path / "fact_unemployment.parquet", index=False)
     pd.DataFrame(
         {"municipality_code": ["28079"], "year": [2025], "companies": [340_000], "net_income_per_person_eur": [None]}
@@ -354,7 +354,9 @@ def test_socioeconomic_metrics_and_profile(tmp_path) -> None:
             "SELECT year, aging_rate_pct, higher_education_pct, unemployment_rate_pct FROM fact_demographics"
         ).fetchall()
     }
-    assert rows[2020] == (20.0, None, None)  # before the 2021 census
+    assert rows[2020] == (20.0, None, None)  # before the 2021 census, no unemployment data
+    # 2018 is earlier than any age structure: the earliest one (2020) is used.
+    assert rows[2018][2] == pytest.approx(100 * 160_000 / (3_200_000 * 0.64), abs=0.01)
     assert rows[2022][:2] == (21.0, 44.8)
     assert rows[2022][2] == pytest.approx(100 * 150_000 / (3_300_000 * 0.64), abs=0.01)
     # 2025 uses the latest age structure (2022), and has no ADRH aging rate of its own.

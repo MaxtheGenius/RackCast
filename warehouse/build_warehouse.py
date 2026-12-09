@@ -219,22 +219,38 @@ def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
     )
     # Registered unemployment rate: SEPE's yearly mean of registered unemployed
     # people over the population aged 18 to 64, which comes from the padrón
-    # population and the latest ADRH age structure up to that year.
+    # population and the latest ADRH age structure up to that year. Before
+    # 2020 the ADRH misses about 1,300 small municipalities; for those years
+    # their earliest age structure is used, since it changes slowly.
     connection.execute(
         """
         UPDATE fact_demographics AS d
         SET unemployment_rate_pct = ROUND(estimate.rate, 2)
         FROM (
-            SELECT u.municipality_code, u.year,
-                   100 * u.registered_unemployed
-                       / (p.population * (100 - s.under_18_pct - s.aged_65_plus_pct) / 100) AS rate
-            FROM fact_unemployment AS u
-            JOIN fact_demographics AS p ON p.municipality_code = u.municipality_code AND p.year = u.year
-            ASOF JOIN fact_population_structure AS s
-                ON s.municipality_code = u.municipality_code AND u.year >= s.year
-            WHERE u.registered_unemployed IS NOT NULL
-              AND p.population > 0
-              AND s.under_18_pct + s.aged_65_plus_pct < 100
+            WITH earliest AS (
+                SELECT * FROM fact_population_structure
+                QUALIFY ROW_NUMBER() OVER (PARTITION BY municipality_code ORDER BY year) = 1
+            ),
+            matched AS (
+                SELECT u.municipality_code, u.year, u.registered_unemployed,
+                       s.under_18_pct, s.aged_65_plus_pct
+                FROM fact_unemployment AS u
+                ASOF LEFT JOIN fact_population_structure AS s
+                    ON s.municipality_code = u.municipality_code AND u.year >= s.year
+                WHERE u.registered_unemployed IS NOT NULL
+            ),
+            shares AS (
+                SELECT m.municipality_code, m.year, m.registered_unemployed,
+                       COALESCE(m.under_18_pct, e.under_18_pct) + COALESCE(m.aged_65_plus_pct, e.aged_65_plus_pct)
+                           AS outside_working_age_pct
+                FROM matched AS m
+                LEFT JOIN earliest AS e ON e.municipality_code = m.municipality_code
+            )
+            SELECT sh.municipality_code, sh.year,
+                   100 * sh.registered_unemployed / (p.population * (100 - sh.outside_working_age_pct) / 100) AS rate
+            FROM shares AS sh
+            JOIN fact_demographics AS p ON p.municipality_code = sh.municipality_code AND p.year = sh.year
+            WHERE p.population > 0 AND sh.outside_working_age_pct < 100
         ) AS estimate
         WHERE estimate.municipality_code = d.municipality_code AND estimate.year = d.year
         """

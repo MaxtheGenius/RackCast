@@ -5,7 +5,8 @@ por municipios": the people registered as unemployed at the end of each
 month in every municipality, one CSV file per year. The files start with a
 title line, are semicolon-separated and hide counts below five as "<5".
 
-Per municipality and year: the mean of the 12 monthly figures. In about
+Per municipality and year: the mean of the monthly figures (12, except in a
+file that misses a month, such as 2020, which stops in November). In about
 2,400 small municipalities some or all months are hidden as "<5" (between one
 and four people; a true zero is written as "0"). Those months count as 2.5,
 the middle of the range, which can be off by at most 1.5 people;
@@ -114,12 +115,20 @@ def read_year(path: Path) -> pd.DataFrame:
 
 
 def yearly(monthly: pd.DataFrame, year: int) -> pd.DataFrame:
-    """Yearly mean per municipality; a year needs all 12 months, estimated or not."""
+    """Yearly mean per municipality over every month the file publishes.
+
+    A municipality needs a value, estimated or not, for each of those months.
+    The 2020 file, for example, stops in November, so 2020 is the mean of
+    11 months.
+    """
+    published = monthly["month"].nunique()
+    if published < MONTHS:
+        logger.warning("The SEPE file for %d has %d months; the yearly mean uses those", year, published)
     values = monthly["unemployed"].where(~monthly["below_five"], BELOW_FIVE_ESTIMATE)
     grouped = monthly.assign(value=values).groupby("municipality_code").agg(
         mean=("value", "mean"), months=("value", "count"), below_five=("below_five", "sum")
     )
-    complete = grouped["months"] == MONTHS
+    complete = grouped["months"] == published
     return pd.DataFrame(
         {
             "municipality_code": grouped.index,

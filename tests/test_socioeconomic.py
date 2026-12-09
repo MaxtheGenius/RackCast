@@ -180,11 +180,14 @@ def test_sepe_yearly_mean_estimates_hidden_months(tmp_path: Path, monkeypatch: p
     assert result.loc["08019", "months_below_five"] == 3
 
 
-def test_sepe_year_needs_twelve_months(tmp_path: Path) -> None:
-    path = tmp_path / "unemployment_2025.csv"
-    _sepe_file(path, [(f"2025{month:02d}", "28079", "100") for month in range(1, 12)])  # December missing
-    result = sepe.yearly(sepe.read_year(path), 2025)
-    assert result["registered_unemployed"].isna().all()
+def test_sepe_year_uses_every_published_month(tmp_path: Path) -> None:
+    path = tmp_path / "unemployment_2020.csv"
+    rows = [(f"2020{month:02d}", "28079", "110" if month == 1 else "100") for month in range(1, 12)]  # no December
+    rows += [(f"2020{month:02d}", "08019", "50") for month in range(2, 12)]  # January also missing
+    _sepe_file(path, rows)
+    result = sepe.yearly(sepe.read_year(path), 2020).set_index("municipality_code")
+    assert result.loc["28079", "registered_unemployed"] == pytest.approx(1110 / 11, abs=0.05)
+    assert pd.isna(result.loc["08019", "registered_unemployed"])
 
 
 def test_sepe_reads_utf8_files(tmp_path: Path) -> None:
