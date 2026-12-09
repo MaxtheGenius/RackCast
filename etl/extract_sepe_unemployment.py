@@ -5,11 +5,12 @@ por municipios": the people registered as unemployed at the end of each
 month in every municipality, one CSV file per year. The files start with a
 title line, are semicolon-separated and hide counts below five as "<5".
 
-Per municipality and year: the mean of the 12 monthly figures. A municipality
-gets a yearly figure only when all 12 months are published, so small
-municipalities with fewer than five unemployed people in some month have no
-figure rather than a biased one; ``months_reported`` records how many months
-had a value.
+Per municipality and year: the mean of the 12 monthly figures. In about
+2,400 small municipalities some or all months are hidden as "<5" (between one
+and four people; a true zero is written as "0"). Those months count as 2.5,
+the middle of the range, which can be off by at most 1.5 people;
+``months_below_five`` records how many months of the year were estimated
+this way, so the analysis can leave them out if needed.
 
 The warehouse build turns this count into an unemployment rate: registered
 unemployed people over the population aged 18 to 64. It is a registered
@@ -38,13 +39,16 @@ from etl.utils import download_file, get_logger, parse_spanish_number, write_par
 BASE_URL = "https://sede.sepe.gob.es/es/portaltrabaja/resources/sede/datos_abiertos/datos/Paro_por_municipios_{year}_csv.csv"
 FIRST_YEAR = 2016
 MONTHS = 12
+BELOW_FIVE = "<5"
+# Value given to a month hidden as "<5": the middle of the range 1-4.
+BELOW_FIVE_ESTIMATE = 2.5
 COLUMNS = {"codigo mes": "month", "codigo municipio": "municipality_code", "total paro registrado": "unemployed"}
 
 RAW_SEPE_DIR = RAW_DIR / "sepe"
 OUTPUT_PATH = PROCESSED_DIR / "fact_unemployment.parquet"
 MASTER_PATH = PROCESSED_DIR / "dim_municipality.parquet"
 
-MIN_MUNICIPALITIES = 6_000
+MIN_MUNICIPALITIES = 8_000
 # Spain had between 2.3 and 4.0 million registered unemployed people a year
 # on average since 2016.
 NATIONAL_RANGE = (2_000_000, 4_500_000)
@@ -103,20 +107,25 @@ def read_year(path: Path) -> pd.DataFrame:
             "municipality_code": raw["municipality_code"].str.strip().str.zfill(5),
             "month": raw["month"].str.strip(),
             "unemployed": parse_spanish_number(raw["unemployed"]),
+            "below_five": raw["unemployed"].str.strip() == BELOW_FIVE,
         }
     )
     return frame[frame["municipality_code"].str.fullmatch(r"\d{5}") & frame["month"].str.fullmatch(r"\d{6}")]
 
 
 def yearly(monthly: pd.DataFrame, year: int) -> pd.DataFrame:
-    grouped = monthly.groupby("municipality_code")["unemployed"].agg(["mean", "count"])
-    complete = grouped["count"] == MONTHS
+    """Yearly mean per municipality; a year needs all 12 months, estimated or not."""
+    values = monthly["unemployed"].where(~monthly["below_five"], BELOW_FIVE_ESTIMATE)
+    grouped = monthly.assign(value=values).groupby("municipality_code").agg(
+        mean=("value", "mean"), months=("value", "count"), below_five=("below_five", "sum")
+    )
+    complete = grouped["months"] == MONTHS
     return pd.DataFrame(
         {
             "municipality_code": grouped.index,
             "year": year,
             "registered_unemployed": grouped["mean"].where(complete).round(1).to_numpy(),
-            "months_reported": grouped["count"].astype(int).to_numpy(),
+            "months_below_five": grouped["below_five"].astype(int).to_numpy(),
         }
     )
 
@@ -146,11 +155,8 @@ def validate(result: pd.DataFrame) -> None:
     complete = int(latest["registered_unemployed"].notna().sum())
     if complete < MIN_MUNICIPALITIES:
         errors.append(f"a full year of data for only {complete} municipalities in {latest_year}")
-    if (result["months_reported"] > MONTHS).any():
+    if (result["months_below_five"] > MONTHS).any():
         errors.append("more than 12 months for a municipality and year")
-    # Municipalities without a full year have fewer than five unemployed
-    # people in some month, so the complete ones add up to almost the
-    # national figure.
     national = latest["registered_unemployed"].sum()
     low, high = NATIONAL_RANGE
     if not low <= national <= high:
@@ -158,8 +164,10 @@ def validate(result: pd.DataFrame) -> None:
     if errors:
         raise ValueError("SEPE unemployment validation failed: " + "; ".join(errors))
     logger.info(
-        "Validation passed: %d-%d, %d municipalities with a full year in %d, %s registered unemployed on average",
-        int(result["year"].min()), latest_year, complete, latest_year, f"{national:,.0f}",
+        "Validation passed: %d-%d, %d municipalities with a full year in %d (%d with some months below five), "
+        "%s registered unemployed on average",
+        int(result["year"].min()), latest_year, complete, latest_year,
+        int((latest["months_below_five"] > 0).sum()), f"{national:,.0f}",
     )
 
 

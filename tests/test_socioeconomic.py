@@ -164,19 +164,27 @@ def _sepe_file(path: Path, rows: list[tuple[str, str, str]], encoding: str = "la
     path.write_bytes("\r\n".join(lines).encode(encoding))
 
 
-def test_sepe_yearly_mean_needs_twelve_months(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sepe_yearly_mean_estimates_hidden_months(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sepe, "MIN_MUNICIPALITIES", 1)
     monkeypatch.setattr(sepe, "NATIONAL_RANGE", (0, 10**9))
     monkeypatch.setattr(sepe, "FIRST_YEAR", 2025)
     rows = [(f"2025{month:02d}", "28079", "150.000" if month <= 6 else "130.000") for month in range(1, 13)]
-    rows += [(f"2025{month:02d}", "08019", "<5" if month == 3 else "7") for month in range(1, 13)]
+    rows += [(f"2025{month:02d}", "08019", "<5" if month <= 3 else "7") for month in range(1, 13)]
     _sepe_file(tmp_path / "unemployment_2025.csv", rows)
 
     result = sepe.transform(tmp_path, reference_year=2026, master_codes=MASTER).set_index("municipality_code")
     assert result.loc["28079", "registered_unemployed"] == pytest.approx(140_000)
-    assert result.loc["28079", "months_reported"] == 12
-    # One hidden month ("<5"): no yearly figure.
-    assert pd.isna(result.loc["08019", "registered_unemployed"]) and result.loc["08019", "months_reported"] == 11
+    assert result.loc["28079", "months_below_five"] == 0
+    # Three months hidden as "<5" count as 2.5 each.
+    assert result.loc["08019", "registered_unemployed"] == pytest.approx((3 * 2.5 + 9 * 7) / 12, abs=0.05)
+    assert result.loc["08019", "months_below_five"] == 3
+
+
+def test_sepe_year_needs_twelve_months(tmp_path: Path) -> None:
+    path = tmp_path / "unemployment_2025.csv"
+    _sepe_file(path, [(f"2025{month:02d}", "28079", "100") for month in range(1, 12)])  # December missing
+    result = sepe.yearly(sepe.read_year(path), 2025)
+    assert result["registered_unemployed"].isna().all()
 
 
 def test_sepe_reads_utf8_files(tmp_path: Path) -> None:

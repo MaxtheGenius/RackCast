@@ -336,7 +336,7 @@ def test_socioeconomic_metrics_and_profile(tmp_path) -> None:
         tmp_path / "fact_education.parquet", index=False
     )
     pd.DataFrame(
-        {"municipality_code": ["28079", "28079"], "year": [2022, 2025], "registered_unemployed": [150_000.0, 130_000.0], "months_reported": [12, 12]}
+        {"municipality_code": ["28079", "28079"], "year": [2022, 2025], "registered_unemployed": [150_000.0, 130_000.0], "months_below_five": [0, 0]}
     ).to_parquet(tmp_path / "fact_unemployment.parquet", index=False)
     pd.DataFrame(
         {"municipality_code": ["28079"], "year": [2025], "companies": [340_000], "net_income_per_person_eur": [None]}

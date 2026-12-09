@@ -286,13 +286,13 @@ CREATE TABLE IF NOT EXISTS fact_education (
     higher_education_pct    DOUBLE
 );
 
--- Registered unemployment (SEPE): mean of the 12 monthly figures, published
--- only when every month has a value.
+-- Registered unemployment (SEPE): mean of the 12 monthly figures. Months
+-- that SEPE hides as "<5" count as 2.5.
 CREATE TABLE IF NOT EXISTS fact_unemployment (
     municipality_code       VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
     year                    INTEGER    NOT NULL,
     registered_unemployed   DOUBLE,
-    months_reported         INTEGER,
+    months_below_five       INTEGER,  -- months hidden as "<5" and estimated
     PRIMARY KEY (municipality_code, year)
 );
 
