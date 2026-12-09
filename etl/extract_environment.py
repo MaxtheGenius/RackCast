@@ -415,12 +415,13 @@ def validate(
         found = reference[column].get(code) if code in reference.index else None
         return float("nan") if found is None or pd.isna(found) else float(found)
 
-    # Known places: Almonte holds most of Doñana and Cabrales lies in the
-    # Picos de Europa; L'Hospitalet de Llobregat is fully urban.
-    if "21005" in reference.index and not value("21005", "natura2000_share_pct") > 30:
-        errors.append("Almonte (Doñana) not over 30 % Natura 2000")
-    if "33008" in reference.index and not value("33008", "protected_area_share_pct") > 50:
-        errors.append("Cabrales (Picos de Europa) not over 50 % protected")
+    # Known places: Almonte holds most of Doñana; the Picos de Europa
+    # National Park covers about half of Cabrales; L'Hospitalet de Llobregat
+    # is fully urban.
+    if "21005" in reference.index and not value("21005", "natura2000_share_pct") > 50:
+        errors.append("Almonte (Doñana) not over 50 % Natura 2000")
+    if "33008" in reference.index and not value("33008", "protected_area_share_pct") > 35:
+        errors.append("Cabrales (Picos de Europa) not over 35 % protected")
     if "08101" in reference.index and not value("08101", "natura2000_share_pct") < 5:
         errors.append("L'Hospitalet de Llobregat over 5 % Natura 2000")
 
