@@ -138,6 +138,13 @@ def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
     - ``fact_water.municipal_water_use_hm3``: the municipality's population
       multiplied by the region's water distributed per inhabitant and day,
       from the latest INE survey up to that year.
+    - ``fact_demographics.aging_rate_pct``, ``higher_education_pct`` and
+      ``unemployment_rate_pct``: the share aged 65 or over of the same year,
+      the share with higher education of the latest census up to that year,
+      and the registered unemployed over the population aged 18 to 64 (from
+      the latest age structure up to that year).
+    - ``fact_socioeconomic.companies_per_1000_inhabitants``: active companies
+      over the population of the same year.
     """
     connection.execute(
         """
@@ -193,6 +200,56 @@ def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
         "SELECT COUNT(*) FROM fact_water WHERE municipal_water_use_hm3 IS NOT NULL"
     ).fetchone()[0]
     logger.info("Estimated municipal water use for %d rows", water_estimated)
+
+    connection.execute(
+        """
+        UPDATE fact_demographics AS d
+        SET aging_rate_pct = s.aged_65_plus_pct
+        FROM fact_population_structure AS s
+        WHERE s.municipality_code = d.municipality_code AND s.year = d.year
+        """
+    )
+    connection.execute(
+        """
+        UPDATE fact_demographics AS d
+        SET higher_education_pct = e.higher_education_pct
+        FROM fact_education AS e
+        WHERE e.municipality_code = d.municipality_code AND d.year >= e.census_year
+        """
+    )
+    # Registered unemployment rate: SEPE's yearly mean of registered unemployed
+    # people over the population aged 18 to 64, which comes from the padrón
+    # population and the latest ADRH age structure up to that year.
+    connection.execute(
+        """
+        UPDATE fact_demographics AS d
+        SET unemployment_rate_pct = ROUND(estimate.rate, 2)
+        FROM (
+            SELECT u.municipality_code, u.year,
+                   100 * u.registered_unemployed
+                       / (p.population * (100 - s.under_18_pct - s.aged_65_plus_pct) / 100) AS rate
+            FROM fact_unemployment AS u
+            JOIN fact_demographics AS p ON p.municipality_code = u.municipality_code AND p.year = u.year
+            ASOF JOIN fact_population_structure AS s
+                ON s.municipality_code = u.municipality_code AND u.year >= s.year
+            WHERE u.registered_unemployed IS NOT NULL
+              AND p.population > 0
+              AND s.under_18_pct + s.aged_65_plus_pct < 100
+        ) AS estimate
+        WHERE estimate.municipality_code = d.municipality_code AND estimate.year = d.year
+        """
+    )
+    connection.execute(
+        """
+        UPDATE fact_socioeconomic AS c
+        SET companies_per_1000_inhabitants = ROUND(1000.0 * c.companies / d.population, 2)
+        FROM fact_demographics AS d
+        WHERE d.municipality_code = c.municipality_code AND d.year = c.year AND d.population > 0
+        """
+    )
+    for column in ("aging_rate_pct", "higher_education_pct", "unemployment_rate_pct"):
+        filled = connection.execute(f"SELECT COUNT(*) FROM fact_demographics WHERE {column} IS NOT NULL").fetchone()[0]
+        logger.info("Derived %s for %d rows", column, filled)
 
 
 def build(warehouse_path: Path = WAREHOUSE_PATH) -> Path:

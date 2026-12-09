@@ -27,11 +27,14 @@ from etl import (
     extract_ign_transport,
     extract_ine_municipalities,
     extract_ine_population,
+    extract_ine_population_structure,
+    extract_ine_socioeconomic,
     extract_ine_water,
     extract_miteco_reservoirs,
     extract_miteco_water_status,
     extract_natural_hazards,
     extract_ree_electricity,
+    extract_sepe_unemployment,
     extract_telecom,
 )
 from etl.config import REFERENCE_YEAR, ROOT_DIR
@@ -57,6 +60,9 @@ STEPS = [
     # Flood coverage depends on each municipality's river basin district,
     # which the water status step assigns.
     ("Natural hazards", extract_natural_hazards.run),
+    ("INE socioeconomic", extract_ine_socioeconomic.run),
+    ("INE population structure", extract_ine_population_structure.run),
+    ("SEPE unemployment", extract_sepe_unemployment.run),
 ]
 
 logger = get_logger("pipeline")

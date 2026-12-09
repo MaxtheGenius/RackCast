@@ -48,9 +48,9 @@ CREATE TABLE IF NOT EXISTS fact_demographics (
     population              INTEGER,
     population_density_km2  DOUBLE,
     population_change_pct   DOUBLE,   -- change versus 10 years earlier
-    aging_rate_pct          DOUBLE,   -- share of residents aged 65 or over
-    unemployment_rate_pct   DOUBLE,
-    higher_education_pct    DOUBLE,   -- share of adults with tertiary education
+    aging_rate_pct          DOUBLE,   -- share of residents aged 65 or over (INE ADRH)
+    unemployment_rate_pct   DOUBLE,   -- registered unemployed over the population aged 18 to 64
+    higher_education_pct    DOUBLE,   -- share of residents aged 15 or over with higher education (2021 census)
     PRIMARY KEY (municipality_code, year)
 );
 
@@ -246,12 +246,53 @@ CREATE TABLE IF NOT EXISTS fact_natural_hazards (
     seismic_hazard_band         VARCHAR   -- low, moderate, high or very high (NCSE-02 limits)
 );
 
+-- Household income (INE ADRH) and active companies (INE DIRCE) per
+-- municipality and year. INE publishes no municipal GDP; the gross income per
+-- person is the closest official measure of the municipal economy.
 CREATE TABLE IF NOT EXISTS fact_socioeconomic (
+    municipality_code               VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
+    year                            INTEGER    NOT NULL,
+    net_income_per_person_eur       DOUBLE,
+    gross_income_per_person_eur     DOUBLE,
+    net_income_per_household_eur    DOUBLE,
+    median_income_per_unit_eur      DOUBLE,   -- median income per consumption unit
+    companies                       INTEGER,  -- active companies on 1 January, by head office
+    industry_companies              INTEGER,
+    ict_companies                   INTEGER,  -- information and communications (CNAE section J)
+    companies_per_1000_inhabitants  DOUBLE,   -- derived in the warehouse build
+    PRIMARY KEY (municipality_code, year)
+);
+
+-- Age and household structure of the population (INE ADRH).
+CREATE TABLE IF NOT EXISTS fact_population_structure (
+    municipality_code               VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
+    year                            INTEGER    NOT NULL,
+    mean_age                        DOUBLE,
+    under_18_pct                    DOUBLE,
+    aged_65_plus_pct                DOUBLE,
+    household_size                  DOUBLE,
+    single_person_households_pct    DOUBLE,
+    PRIMARY KEY (municipality_code, year)
+);
+
+-- Highest level of education completed by residents aged 15 or over
+-- (Population and Housing Census 2021), in %.
+CREATE TABLE IF NOT EXISTS fact_education (
+    municipality_code       VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
+    census_year             INTEGER,
+    primary_or_less_pct     DOUBLE,
+    lower_secondary_pct     DOUBLE,
+    upper_secondary_pct     DOUBLE,
+    higher_education_pct    DOUBLE
+);
+
+-- Registered unemployment (SEPE): mean of the 12 monthly figures, published
+-- only when every month has a value.
+CREATE TABLE IF NOT EXISTS fact_unemployment (
     municipality_code       VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
     year                    INTEGER    NOT NULL,
-    gdp_eur                 DOUBLE,
-    gdp_per_capita_eur      DOUBLE,
-    registered_companies    INTEGER,
+    registered_unemployed   DOUBLE,
+    months_reported         INTEGER,
     PRIMARY KEY (municipality_code, year)
 );
 
@@ -411,3 +452,51 @@ SELECT
 FROM dim_municipality AS m
 LEFT JOIN fact_land AS l ON l.municipality_code = m.municipality_code
 LEFT JOIN fact_natural_hazards AS h ON h.municipality_code = m.municipality_code;
+
+-- Demographic and socioeconomic situation of each municipality in the latest
+-- year with data for each source.
+CREATE OR REPLACE VIEW socioeconomic_profile AS
+WITH latest_income AS (
+    SELECT * FROM fact_socioeconomic WHERE net_income_per_person_eur IS NOT NULL
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY municipality_code ORDER BY year DESC) = 1
+),
+latest_companies AS (
+    SELECT * FROM fact_socioeconomic WHERE companies IS NOT NULL
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY municipality_code ORDER BY year DESC) = 1
+),
+latest_demographics AS (
+    SELECT * FROM fact_demographics WHERE population IS NOT NULL
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY municipality_code ORDER BY year DESC) = 1
+),
+latest_unemployment AS (
+    SELECT * FROM fact_demographics WHERE unemployment_rate_pct IS NOT NULL
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY municipality_code ORDER BY year DESC) = 1
+),
+latest_structure AS (
+    SELECT * FROM fact_population_structure
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY municipality_code ORDER BY year DESC) = 1
+)
+SELECT
+    m.municipality_code,
+    d.year                              AS population_year,
+    d.population,
+    d.population_change_pct,
+    s.mean_age,
+    s.aged_65_plus_pct,
+    u.year                              AS unemployment_year,
+    u.unemployment_rate_pct,
+    e.higher_education_pct,
+    i.year                              AS income_year,
+    i.net_income_per_person_eur,
+    i.gross_income_per_person_eur,
+    c.year                              AS companies_year,
+    c.companies,
+    c.ict_companies,
+    c.companies_per_1000_inhabitants
+FROM dim_municipality AS m
+LEFT JOIN latest_demographics AS d ON d.municipality_code = m.municipality_code
+LEFT JOIN latest_structure AS s ON s.municipality_code = m.municipality_code
+LEFT JOIN latest_unemployment AS u ON u.municipality_code = m.municipality_code
+LEFT JOIN fact_education AS e ON e.municipality_code = m.municipality_code
+LEFT JOIN latest_income AS i ON i.municipality_code = m.municipality_code
+LEFT JOIN latest_companies AS c ON c.municipality_code = m.municipality_code;

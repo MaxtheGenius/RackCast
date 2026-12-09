@@ -70,6 +70,9 @@ python -m etl.extract_ine_municipalities --year 2026
 | `extract_telecom.py` | SETELECO, broadband and mobile coverage per municipality, 2023-2025; PeeringDB, Internet exchange points and data centers; TeleGeography Submarine Cable Map, cable landings; IGN, electrified railways | `data/processed/fact_broadband_coverage.parquet`, `data/processed/fact_telecom.parquet` |
 | `extract_catastro_land.py` | Catastro, municipal statistics of the urban real estate cadastre: plots, vacant plots, properties by use and land value | `data/processed/fact_land.parquet` |
 | `extract_natural_hazards.py` | MITECO SNCZI, population at risk in the 100-year and 500-year flood zones; EFEHR, 2020 European Seismic Hazard Model | `data/processed/fact_natural_hazards.parquet` |
+| `extract_ine_socioeconomic.py` | INE, Household Income Distribution Atlas (table 30824), income per person and household, 2015 onwards; INE, Central Business Directory (table 4721), active companies, 2012 onwards | `data/processed/fact_socioeconomic.parquet` |
+| `extract_ine_population_structure.py` | INE, Household Income Distribution Atlas (table 30832), age and household structure, 2015 onwards; INE, Population and Housing Census 2021 (table 55249), level of education | `data/processed/fact_population_structure.parquet`, `data/processed/fact_education.parquet` |
+| `extract_sepe_unemployment.py` | SEPE, registered unemployment by municipality and month, 2016 onwards | `data/processed/fact_unemployment.parquet` |
 
 The first run downloads the AEMET climate data in about 250 requests of 15 days each, which takes 10 to 20 minutes because AEMET limits the number of requests per minute. The download can be interrupted at any time: the next run resumes where it stopped. AEMET measures at about 900 stations, so each municipality receives the inverse-distance-weighted average of its four nearest stations, per year and variable. A station-year is used only if it has at least 300 valid days of that variable.
 
@@ -99,6 +102,16 @@ The natural hazards step measures two risks:
 - river floods: from MITECO's flood risk maps, the inhabitants of each municipality inside the 100-year and 500-year flood zones of the areas of potential significant flood risk (ARPSI), their share of the population and the area of the 100-year zone. The maps cover the river basin districts managed by the State and the islands; the internal basins of Catalonia and the Andalusian Mediterranean basins are mapped by their regional governments, so their municipalities have no flood indicators rather than a false zero;
 - earthquakes: the peak ground acceleration on rock with a 10 % probability of being exceeded in 50 years (a 475-year return period) of the 2020 European Seismic Hazard Model (ESHM20, CC BY 4.0), interpolated from its 0.1° grid. Each value is placed in the bands of the Spanish seismic code NCSE-02: low below 0.04 g, where no seismic design is required, moderate up to 0.08 g, high up to 0.12 g and very high above. The model does not cover the Canary Islands or Melilla.
 
+The socioeconomic steps describe the population and the local economy:
+
+- income: the net and gross income per person and per household of the INE's Household Income Distribution Atlas. INE publishes no municipal GDP; the gross income per person, which comes from tax and social security records, is the closest official measure of a municipality's economy;
+- companies: the active companies of the INE's Central Business Directory, in total, in industry and in information and communications, counted where their head office is. INE changed the definition of an active company in 2022, so the series has a break between 2021 and 2022;
+- age and households: the mean age, the shares of residents under 18 and aged 65 or over (the aging rate), the mean household size and the share of single-person households;
+- education: the shares of residents aged 15 or over by highest level of education completed, from the 2021 census;
+- unemployment: the people registered as unemployed with SEPE, averaged over the 12 months of each year. SEPE hides monthly counts below five, so a municipality gets a yearly figure only when all 12 months are published. The warehouse build divides it by the population aged 18 to 64, which gives a registered unemployment rate: lower than the survey-based (EPA) rate, but the only one published for every municipality.
+
+The two Atlas tables also cover every census district and section, about 400 MB each. The pipeline reads them as a stream and keeps only the municipal rows, so the first download takes a few minutes and the raw zone keeps a much smaller file. If the SEPE server refuses a download, the error shows the address and where to save the file by hand.
+
 ## Building the Data Warehouse
 
 The Data Warehouse is a DuckDB file at `warehouse/rackcast.duckdb` with a star schema defined in `warehouse/schema.sql`. It is rebuilt from the processed zone at the end of every pipeline run, or on its own with:
@@ -120,6 +133,8 @@ Municipal water use (`fact_water.municipal_water_use_hm3`) is estimated the same
 The view `telecom_profile` brings together each municipality's coverage in the latest year with data and its distances to the digital infrastructure.
 
 The view `land_profile` brings together each municipality's land indicators and natural hazards.
+
+The build also fills the aging rate, the share with higher education and the registered unemployment rate in `fact_demographics`, and the companies per 1,000 inhabitants in `fact_socioeconomic`. The view `socioeconomic_profile` brings together each municipality's latest population, age structure, unemployment, education, income and companies.
 
 Every fact table `fact_<domain>` is loaded automatically from `data/processed/fact_<domain>.parquet` when that file exists. A new ETL step only has to write its Parquet file with column names that match `warehouse/schema.sql`; a column the schema does not define stops the build with an error.
 

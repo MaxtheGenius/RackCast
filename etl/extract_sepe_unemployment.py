@@ -1,0 +1,186 @@
+"""ETL for registered unemployment per municipality (SEPE).
+
+Source: Servicio Público de Empleo Estatal (SEPE), open data "Paro registrado
+por municipios": the people registered as unemployed at the end of each
+month in every municipality, one CSV file per year. The files start with a
+title line, are semicolon-separated and hide counts below five as "<5".
+
+Per municipality and year: the mean of the 12 monthly figures. A municipality
+gets a yearly figure only when all 12 months are published, so small
+municipalities with fewer than five unemployed people in some month have no
+figure rather than a biased one; ``months_reported`` records how many months
+had a value.
+
+The warehouse build turns this count into an unemployment rate: registered
+unemployed people over the population aged 18 to 64. It is a registered
+unemployment rate, lower than the survey-based (EPA) rate, but it is the only
+one published for every municipality.
+
+Output: ``data/processed/fact_unemployment.parquet`` (municipality, year).
+
+Usage:
+    python -m etl.extract_sepe_unemployment [--force]
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import unicodedata
+from pathlib import Path
+
+import pandas as pd
+import requests
+
+from etl.config import PROCESSED_DIR, RAW_DIR, REFERENCE_YEAR
+from etl.utils import download_file, get_logger, parse_spanish_number, write_parquet
+
+BASE_URL = "https://sede.sepe.gob.es/es/portaltrabaja/resources/sede/datos_abiertos/datos/Paro_por_municipios_{year}_csv.csv"
+FIRST_YEAR = 2016
+MONTHS = 12
+COLUMNS = {"codigo mes": "month", "codigo municipio": "municipality_code", "total paro registrado": "unemployed"}
+
+RAW_SEPE_DIR = RAW_DIR / "sepe"
+OUTPUT_PATH = PROCESSED_DIR / "fact_unemployment.parquet"
+MASTER_PATH = PROCESSED_DIR / "dim_municipality.parquet"
+
+MIN_MUNICIPALITIES = 6_000
+# Spain had between 2.3 and 4.0 million registered unemployed people a year
+# on average since 2016.
+NATIONAL_RANGE = (2_000_000, 4_500_000)
+
+logger = get_logger("sepe_unemployment")
+
+
+def years(reference_year: int = REFERENCE_YEAR) -> range:
+    """Complete years available: from ``FIRST_YEAR`` to the year before the reference."""
+    return range(FIRST_YEAR, reference_year)
+
+
+# --------------------------------------------------------------------------
+# Extract
+# --------------------------------------------------------------------------
+
+
+def extract(reference_year: int = REFERENCE_YEAR, force: bool = False) -> None:
+    for year in years(reference_year):
+        url, path = BASE_URL.format(year=year), RAW_SEPE_DIR / f"unemployment_{year}.csv"
+        try:
+            download_file(url, path, force=force)
+        except (requests.RequestException, RuntimeError) as error:
+            raise RuntimeError(
+                f"Could not download {url} ({error}). Open it in a browser, save it as {path} "
+                "and run the pipeline again: cached files are reused."
+            ) from error
+
+
+# --------------------------------------------------------------------------
+# Transform
+# --------------------------------------------------------------------------
+
+
+def _key(name: str) -> str:
+    text = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode()
+    return " ".join(text.lower().split())
+
+
+def read_year(path: Path) -> pd.DataFrame:
+    """Monthly unemployment per municipality from one yearly SEPE file."""
+    content = path.read_bytes()
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        text = content.decode("latin-1")
+    lines = text.splitlines()
+    header = next(index for index, line in enumerate(lines) if _key(line).startswith("codigo mes"))
+    raw = pd.read_csv(io.StringIO("\n".join(lines[header:])), sep=";", dtype=str, keep_default_na=False)
+    raw = raw.rename(columns={column: COLUMNS[_key(column)] for column in raw.columns if _key(column) in COLUMNS})
+    missing = set(COLUMNS.values()) - set(raw.columns)
+    if missing:
+        raise ValueError(f"{path.name} has no columns for {sorted(missing)}")
+    frame = pd.DataFrame(
+        {
+            "municipality_code": raw["municipality_code"].str.strip().str.zfill(5),
+            "month": raw["month"].str.strip(),
+            "unemployed": parse_spanish_number(raw["unemployed"]),
+        }
+    )
+    return frame[frame["municipality_code"].str.fullmatch(r"\d{5}") & frame["month"].str.fullmatch(r"\d{6}")]
+
+
+def yearly(monthly: pd.DataFrame, year: int) -> pd.DataFrame:
+    grouped = monthly.groupby("municipality_code")["unemployed"].agg(["mean", "count"])
+    complete = grouped["count"] == MONTHS
+    return pd.DataFrame(
+        {
+            "municipality_code": grouped.index,
+            "year": year,
+            "registered_unemployed": grouped["mean"].where(complete).round(1).to_numpy(),
+            "months_reported": grouped["count"].astype(int).to_numpy(),
+        }
+    )
+
+
+def transform(
+    raw_dir: Path = RAW_SEPE_DIR, reference_year: int = REFERENCE_YEAR, master_codes: set[str] | None = None
+) -> pd.DataFrame:
+    if master_codes is None:
+        master_codes = set(pd.read_parquet(MASTER_PATH, columns=["municipality_code"])["municipality_code"])
+    frames = []
+    for year in years(reference_year):
+        path = raw_dir / f"unemployment_{year}.csv"
+        if path.exists():
+            frames.append(yearly(read_year(path), year))
+        else:
+            logger.warning("No SEPE file for %d", year)
+    result = pd.concat(frames, ignore_index=True)
+    result = result[result["municipality_code"].isin(master_codes)].sort_values(["municipality_code", "year"], ignore_index=True)
+    validate(result)
+    return result
+
+
+def validate(result: pd.DataFrame) -> None:
+    errors = []
+    latest_year = int(result["year"].max())
+    latest = result[result["year"] == latest_year]
+    complete = int(latest["registered_unemployed"].notna().sum())
+    if complete < MIN_MUNICIPALITIES:
+        errors.append(f"a full year of data for only {complete} municipalities in {latest_year}")
+    if (result["months_reported"] > MONTHS).any():
+        errors.append("more than 12 months for a municipality and year")
+    # Municipalities without a full year have fewer than five unemployed
+    # people in some month, so the complete ones add up to almost the
+    # national figure.
+    national = latest["registered_unemployed"].sum()
+    low, high = NATIONAL_RANGE
+    if not low <= national <= high:
+        errors.append(f"{national:,.0f} registered unemployed in {latest_year}, outside {low:,}-{high:,}")
+    if errors:
+        raise ValueError("SEPE unemployment validation failed: " + "; ".join(errors))
+    logger.info(
+        "Validation passed: %d-%d, %d municipalities with a full year in %d, %s registered unemployed on average",
+        int(result["year"].min()), latest_year, complete, latest_year, f"{national:,.0f}",
+    )
+
+
+# --------------------------------------------------------------------------
+# Load
+# --------------------------------------------------------------------------
+
+
+def load(result: pd.DataFrame) -> Path:
+    return write_parquet(result, OUTPUT_PATH)
+
+
+def run(year: int = REFERENCE_YEAR, force: bool = False) -> Path:
+    """Run the full ETL for the complete years before ``year``."""
+    extract(year, force=force)
+    return load(transform(reference_year=year))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--year", type=int, default=REFERENCE_YEAR, help="reference year; complete years before it are used")
+    parser.add_argument("--force", action="store_true", help="download again even if cached")
+    arguments = parser.parse_args()
+    run(arguments.year, force=arguments.force)
