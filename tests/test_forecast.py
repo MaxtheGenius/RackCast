@@ -309,3 +309,40 @@ def test_arima_and_ets_forecast_a_short_yearly_series() -> None:
         result = forecast.forecast_series(y, method, 10, group, _rng(11), n_paths=200)
         assert result.point[-1] > y[-1]
         assert result.paths.shape == (200, 10)
+
+
+def test_check_invertible_ma_rejects_boundary_coefficients() -> None:
+    names = ["intercept", "ar.L1", "ma.L1", "ma.S.L12", "sigma2"]
+    errors = [0.01, 0.05, 0.08, 0.1, 1e-5]
+    forecast.check_invertible_ma([0.0, 0.6, 0.45, -0.5, 1e-4], errors, names)
+    # Estimate at the boundary.
+    with pytest.raises(forecast.ForecastError, match="ma.S.L12"):
+        forecast.check_invertible_ma([0.0, 0.6, 0.45, -0.9994, 1e-4], errors, names)
+    # Confidence interval reaching the boundary (the case of Spanish demand).
+    with pytest.raises(forecast.ForecastError, match="ma.S.L12"):
+        forecast.check_invertible_ma([0.0, 0.6, 0.45, -0.924], [0.01, 0.05, 0.08, 0.33], names[:4])
+    # Standard error that statsmodels could not compute.
+    with pytest.raises(forecast.ForecastError, match="ma.L1"):
+        forecast.check_invertible_ma([0.3], [np.nan], ["ma.L1"])
+    # Autoregressive terms near 1 are not moving-average terms.
+    forecast.check_invertible_ma([0.0, 0.99, 0.45, -0.5, 1e-4], errors, names)
+
+
+def test_sarima_rejects_an_over_differenced_candidate() -> None:
+    pytest.importorskip("statsmodels")
+    # A fixed trend line and seasonal pattern plus white noise: a seasonal
+    # difference over-differences it, so on 30 years of data the seasonal MA
+    # coefficient of SARIMA(0,0,0)(0,1,1) goes to -1 and the fit is rejected.
+    months = np.arange(360)
+    y = (
+        np.log(20e6) - 0.0005 * months + 0.08 * np.sin(2 * np.pi * months / 12)
+        + _rng(1).normal(0, 0.02, 360)
+    )
+    candidates = dict(forecast._arima_candidates(y, 12, "seasonal_drift"))
+    with pytest.raises(forecast.ForecastError, match="invertibility"):
+        candidates["SARIMA(0, 0, 0)(0, 1, 1)[12] with drift"]()
+    # The other candidates still compete, so a specification is always found.
+    result = forecast.forecast_series(
+        y, "sarima", 24, forecast.GROUP_BY_NAME["electricity_demand_national"], _rng(13), n_paths=200
+    )
+    assert result.paths.shape == (200, 24)

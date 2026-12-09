@@ -27,7 +27,15 @@ Method:
    from statsmodels. Yearly series: naive, drift (the average yearly
    change continues), ETS and ARIMA. Within ETS and (S)ARIMA the
    specification (trend, damping, seasonality, orders) is chosen by AICc on
-   the training data. The electricity price is the exception: wholesale
+   the training data. (S)ARIMA fits with a moving-average coefficient that
+   cannot be told apart from the invertibility boundary (its 95 %
+   confidence interval reaches an absolute value of 1, or the estimate is
+   0.98 or more) are discarded. Such a coefficient cancels the
+   differencing: the model turns into a fixed trend line through the past
+   decade, with intervals that barely widen, so a ten-year forecast would
+   extrapolate the decade's average slope with false confidence. With only
+   about ten yearly cycles this happens easily to seasonal MA terms. The
+   electricity price is the exception: wholesale
    prices revert to the cost of the marginal technology instead of
    wandering without bound, so only mean-reverting models compete for it
    (the historical mean and a stationary SARIMA); a random walk would give
@@ -112,7 +120,17 @@ ETS_SPECS = {
     ],
 }
 ARMA_ORDERS = [(p, q) for p in (0, 1) for q in (0, 1)]
+# A moving-average coefficient this close to -1 or 1, or whose 95 %
+# confidence interval reaches it, means the model is over-differenced (the
+# MA term cancels a difference); such fits are skipped.
+MAX_ABS_MA_COEFFICIENT = 0.98
+MA_CONFIDENCE_Z = 1.96
 SEASONAL_ARMA_ORDERS = [(p, q) for p in (0, 1) for q in (0, 1)]
+# A moving-average coefficient this close to -1 or 1, or whose 95 %
+# confidence interval reaches it, means the model is over-differenced (the
+# MA term cancels a difference); such fits are skipped.
+MAX_ABS_MA_COEFFICIENT = 0.98
+MA_CONFIDENCE_Z = 1.96
 
 FORECAST_OUTPUT_PATH = PROCESSED_DIR / "fact_forecast.parquet"
 ACCURACY_OUTPUT_PATH = PROCESSED_DIR / "fact_forecast_accuracy.parquet"
@@ -490,6 +508,32 @@ def ets(y: np.ndarray, horizon: int, period: int, n_paths: int, rng: np.random.G
     return MethodForecast(point, _simulate(result, horizon, n_paths, rng), label)
 
 
+def check_invertible_ma(
+    params, standard_errors, names, limit: float = MAX_ABS_MA_COEFFICIENT, z: float = MA_CONFIDENCE_Z
+) -> None:
+    """Raise ``ForecastError`` if a moving-average coefficient may be at the
+    invertibility boundary.
+
+    ``names`` are statsmodels' parameter names: regular MA terms are called
+    ``ma.L<k>`` and seasonal ones ``ma.S.L<k>``. A coefficient is rejected
+    when its estimate reaches ``limit``, when its ``z``-standard-error
+    confidence interval reaches an absolute value of 1, or when its standard
+    error cannot be computed (which statsmodels reports at the boundary).
+    Such a coefficient cancels a (seasonal) difference, so the fit is
+    skipped and the next specification by AICc is used instead.
+    """
+    values = np.asarray(params, dtype=float)
+    errors = np.asarray(standard_errors, dtype=float)
+    for name, value, error in zip(names, values, errors):
+        if not name.startswith("ma."):
+            continue
+        if abs(value) >= limit or not np.isfinite(error) or abs(value) + z * error >= 1:
+            raise ForecastError(
+                f"{name} = {value:.3f} (standard error {error:.3f}) may be at the invertibility "
+                "boundary (over-differenced)"
+            )
+
+
 def _arima_candidates(y: np.ndarray, period: int, structure: str):
     from statsmodels.tsa.statespace.sarimax import SARIMAX
 
@@ -515,7 +559,12 @@ def _arima_candidates(y: np.ndarray, period: int, structure: str):
             candidates.append((f"ARIMA({p},1,{q}) with drift", (p, 1, q), (0, 0, 0, 0), "c"))
 
     def builder(order, seasonal, trend):
-        return lambda: SARIMAX(y, order=order, seasonal_order=seasonal, trend=trend).fit(disp=False)
+        def build():
+            result = SARIMAX(y, order=order, seasonal_order=seasonal, trend=trend).fit(disp=False)
+            check_invertible_ma(result.params, result.bse, result.model.param_names)
+            return result
+
+        return build
 
     return [(label, builder(order, seasonal, trend)) for label, order, seasonal, trend in candidates]
 
