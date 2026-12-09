@@ -156,13 +156,18 @@ def extract_ree(force: bool = False) -> None:
     if not missing:
         logger.info("Using cached REE emission files (%d requests)", len(planned))
         return
-    logger.info("Downloading %d of %d REE emission requests", len(missing), len(planned))
+    logger.info(
+        "Downloading %d of %d REE emission requests; REE prepares each answer on request, "
+        "so this takes about 10 seconds per request",
+        len(missing),
+        len(planned),
+    )
     session = requests.Session()
     session.headers.update({"Accept": "application/json", "User-Agent": "Mozilla/5.0 (RackCast data pipeline)"})
     for position, item in enumerate(missing, start=1):
         answer = fetch(session, item["widget"], item["params"])
         arcgis.save_json(answer, item["path"])
-        if position % 20 == 0 or position == len(missing):
+        if position % 5 == 0 or position == len(missing):
             logger.info("Downloaded %d/%d REE emission requests", position, len(missing))
         time.sleep(SECONDS_BETWEEN_CALLS)
 
