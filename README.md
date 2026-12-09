@@ -34,7 +34,7 @@ Open data sources ──► ETL (Python) ──► Data Lake ──► Data Ware
 | Data Warehouse | DuckDB (star schema) | `warehouse/` |
 | Exploratory data analysis | Jupyter, pandas, matplotlib | `notebooks/` |
 | Machine learning | scikit-learn, LightGBM, SHAP explanations | `models/` |
-| Time series | statsmodels (ARIMA / ETS) | `models/` |
+| Time series | statsmodels (ETS / SARIMA) with backtesting | `models/` |
 | Simulator and dashboards | Streamlit, Plotly | `app/` |
 
 ## Repository structure
@@ -46,7 +46,7 @@ RackCast/
 │   └── processed/      # Data Lake: clean data in Parquet (not versioned)
 ├── warehouse/          # Data Warehouse schema and build scripts (DuckDB)
 ├── etl/                # One script per data source, plus the orchestrator
-├── notebooks/          # Exploratory data analysis and correlations
+├── notebooks/          # Exploratory analysis, viability model and forecasts
 ├── models/             # Viability model and time series forecasts
 ├── app/                # Simulator and dashboards (Streamlit)
 ├── tests/              # Tests

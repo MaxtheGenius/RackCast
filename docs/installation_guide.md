@@ -62,6 +62,7 @@ python -m etl.extract_ine_municipalities --year 2026
 | `extract_gisco_geography.py` | Eurostat GISCO, Local Administrative Units 2024 (municipal boundaries and areas) | `data/processed/municipality_geography.parquet`, `data/processed/municipalities.geojson` |
 | `extract_aemet_climate.py` | AEMET OpenData, station inventory and validated daily climatological values, 2016-2025 | `data/processed/fact_climate.parquet` |
 | `extract_ree_electricity.py` | Red Eléctrica (REData API), electricity demand and renewable and non-renewable generation per region and year, and for Spain per month, 2015-2025 | `data/processed/fact_electricity_region.parquet`, `data/processed/fact_electricity_monthly.parquet` |
+| `extract_ree_prices.py` | Red Eléctrica (REData API), components of the final price of wholesale electricity per month, 2015-2025 | `data/processed/fact_electricity_price.parquet` |
 | `extract_grid_substations.py` | Red Eléctrica, official list of transmission network nodes; OpenStreetMap (Overpass API), substation locations | `data/processed/substations.parquet`, `data/processed/fact_grid_access.parquet` |
 | `extract_miteco_reservoirs.py` | MITECO, weekly hydrological bulletin: peninsular reservoirs over 5 hm³ and their weekly stored volume since 1988 | `data/processed/reservoirs.parquet`, `data/processed/fact_water.parquet`, `data/processed/fact_reservoir_access.parquet` |
 | `extract_miteco_water_status.py` | MITECO, status of surface and groundwater bodies in the river basin management plans 2022-2027 | `data/processed/fact_water_status.parquet` |
@@ -78,6 +79,8 @@ python -m etl.extract_ine_municipalities --year 2026
 The first run downloads the AEMET climate data in about 250 requests of 15 days each, which takes 10 to 20 minutes because AEMET limits the number of requests per minute. The download can be interrupted at any time: the next run resumes where it stopped. AEMET measures at about 900 stations, so each municipality receives the inverse-distance-weighted average of its four nearest stations, per year and variable. A station-year is used only if it has at least 300 valid days of that variable.
 
 The REE step makes about 180 short requests, because the API limits the period of each request; it takes a few minutes the first time and resumes if interrupted.
+
+The price step makes one request per year. The final price adds up the day-ahead and intraday markets, the adjustment services, the capacity payments and, from June 2022 to 2024, the adjustment that financed the gas price cap; the small remainder REE does not break down (the interruptibility service until 2020, for example) is kept as "other components". The step stops with an error if a month is missing, if that remainder exceeds 5 EUR/MWh, if a monthly price falls outside 15-400 EUR/MWh or if the 2022 energy crisis does not show (a yearly mean over 150 EUR/MWh).
 
 The grid step locates the substations of the transmission network: those of 220 kV or more in OpenStreetMap that are not part of a power plant, railway or factory, plus the island nodes of 66 and 132 kV that match REE's official node list. REE does not publish coordinates, so OpenStreetMap provides them (data © OpenStreetMap contributors, under the Open Database License). The query uses public Overpass servers, which are sometimes overloaded: the step tries several servers and retries. If none answers, run the query shown in `etl/extract_grid_substations.py` at https://overpass-turbo.eu, export the result as raw JSON to `data/raw/osm/substations.json` and run the pipeline again.
 
@@ -146,6 +149,8 @@ The build also fills the aging rate, the share with higher education and the reg
 
 The view `environmental_profile` brings together each municipality's protected land, its share of urban land (the cadastral urban area divided by the official area) and the carbon intensity of its region's generation and electricity system in the latest year.
 
+The view `municipal_demand_forecast` gives the ten-year electricity demand forecast of every municipality: its region's forecast times the municipality's share of the regional consumption in the latest year, the same population-based split as `fact_energy`.
+
 Every fact table `fact_<domain>` is loaded automatically from `data/processed/fact_<domain>.parquet` when that file exists. A new ETL step only has to write its Parquet file with column names that match `warehouse/schema.sql`; a column the schema does not define stops the build with an error.
 
 ## Training the models
@@ -176,6 +181,32 @@ INE publishes companies by sector only for municipalities over 5,000 inhabitants
 
 The step stops with an error if a score is missing or outside 0-100, if fewer than 25 municipalities host a data center, if the cross-validated ROC AUC falls below 0.75, if the SHAP values do not add up to the model output, or if Madrid or Barcelona fall outside the top 5 %.
 
+### Time series forecasts
+
+The forecasts run after the viability model in every pipeline run, or on their own with:
+
+```bash
+python -m models.forecast
+```
+
+They extrapolate ten years ahead the variables that drive a data center's operation: electricity demand (Spain month by month, and every region per year), the wholesale electricity price (month by month), the renewable share of generation, the carbon intensity of the five electricity systems (peninsular, Balearic, Canary, Ceuta and Melilla) and the population (Spain and every region). The step writes:
+
+| Output | Content |
+|---|---|
+| `fact_forecast` (warehouse and `data/processed/`) | The median forecast of every variable, scope and month or year, with its 80 % and 95 % prediction intervals, the method kept and its specification |
+| `fact_forecast_accuracy` (warehouse and `data/processed/`) | The backtest of every candidate method: mean absolute percentage error (MAPE) and how often the 80 % and 95 % intervals contained the actual value |
+| `models/artifacts/` | `forecast_metrics.json` (the selected methods and the headline forecasts) and `forecast_backtest.csv` (not versioned) |
+
+How they are made:
+
+- every series is modelled on the logarithm (demand, price, population, carbon intensity) or the logit (shares), so forecasts stay positive and shares stay between 0 and 100 %;
+- simple baselines compete with statsmodels models. Monthly demand: seasonal naive, ETS (exponential smoothing) and SARIMA. Yearly series: naive, drift, ETS and ARIMA. Inside ETS and (S)ARIMA the specification is chosen by AICc. Wholesale prices revert to the cost of the marginal technology, so only mean-reverting models compete for the price: the historical mean and a stationary SARIMA;
+- rolling-origin backtesting picks the method of each group of series: every candidate is trained up to three past origins and forecasts what followed (24 months, or 3 years), and the lowest MAPE wins;
+- the kept method is refitted on the full history and simulated 1,000 times; the intervals are quantiles of the simulated paths, and the yearly values of a monthly series come from the same paths;
+- each year the regional forecasts are scaled to add up to the national one, as the historical series do.
+
+The step takes a few minutes, because it fits about 1,400 small models. It stops with an error if a forecast is missing or negative, if an interval does not contain its forecast, if a share leaves 0-100 %, if the regions do not add up to Spain, if the first forecast year departs from the last observed one by more than 15 % (demand) or 5 % (population), if every statsmodels method fails on the national demand, or if the national demand backtest MAPE exceeds 5 %. Without statsmodels it falls back to the baseline methods and logs a warning.
+
 ### Notebooks
 
 The exploratory analysis and the model evaluation are Jupyter notebooks in `notebooks/`, run on the warehouse that the pipeline builds:
@@ -184,12 +215,14 @@ The exploratory analysis and the model evaluation are Jupyter notebooks in `note
 |---|---|
 | `01_exploratory_analysis.ipynb` | Data quality, distributions, maps, correlations, data center municipalities versus the rest, domain trade-offs |
 | `02_viability_model.ipynb` | Cross-validation against baselines, SHAP explanations, the most viable municipalities |
+| `03_forecasting.ipynb` | Backtest of the forecasting methods; ten-year forecasts of electricity demand (Spain, regions and municipalities), price, renewable share, carbon intensity and population |
 
 Open them with `jupyter lab`, or run them from the command line, saving the results inside each notebook:
 
 ```bash
 jupyter nbconvert --to notebook --execute --inplace notebooks/01_exploratory_analysis.ipynb
 jupyter nbconvert --to notebook --execute --inplace notebooks/02_viability_model.ipynb
+jupyter nbconvert --to notebook --execute --inplace notebooks/03_forecasting.ipynb
 ```
 
 ## Running the application

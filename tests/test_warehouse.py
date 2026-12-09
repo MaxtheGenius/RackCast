@@ -33,7 +33,9 @@ FACT_TABLES = {
     "fact_emissions_region",
     "fact_viability_score",
     "fact_viability_drivers",
-    "fact_demand_forecast",
+    "fact_electricity_price",
+    "fact_forecast",
+    "fact_forecast_accuracy",
 }
 
 
@@ -462,3 +464,89 @@ def test_viability_results_replace_the_previous_run(tmp_path) -> None:
     assert rows == [("08019", 70.0, 5), ("28079", 85.0, 18)]
     assert drivers == (2, 1)
 
+
+
+def test_forecasts_replace_the_previous_run_and_split_by_municipality(tmp_path) -> None:
+    from models import forecast
+
+    municipalities = pd.concat(
+        [
+            _sample_municipalities(),
+            pd.DataFrame(
+                {
+                    "municipality_code": ["28006"],
+                    "municipality_name": ["Alcobendas"],
+                    "municipality_display_name": ["Alcobendas"],
+                    "check_digit": ["8"],
+                    "province_code": ["28"],
+                    "region_code": ["13"],
+                    "reference_year": [2026],
+                }
+            ),
+        ],
+        ignore_index=True,
+    )
+    path = tmp_path / "rackcast.duckdb"
+    with duckdb.connect(str(path)) as connection:
+        build_warehouse.create_schema(connection)
+        build_warehouse.load_dimensions(connection, municipalities)
+        connection.execute(
+            "INSERT INTO fact_energy VALUES ('28079', 2025, 27000000), ('28006', 2025, 1000000), "
+            "('08019', 2025, 45000000), ('28079', 2024, 1)"
+        )
+
+    def results(madrid: float) -> tuple[pd.DataFrame, pd.DataFrame]:
+        periods = [pd.Timestamp("2026-01-01").date(), pd.Timestamp("2027-01-01").date()]
+        table = pd.DataFrame(
+            {
+                "variable": "electricity_demand_mwh",
+                "scope_code": ["13", "13", "09", "09"],
+                "frequency": "year",
+                "period": periods * 2,
+                "model_version": forecast.MODEL_VERSION,
+                "method": "drift",
+                "specification": "random walk with drift",
+                "value": [madrid, madrid, 45e6, 46e6],
+                "lower_80": [madrid * 0.9, madrid * 0.9, 44e6, 44e6],
+                "upper_80": [madrid * 1.1, madrid * 1.1, 46e6, 48e6],
+                "lower_95": [madrid * 0.8, madrid * 0.8, 43e6, 43e6],
+                "upper_95": [madrid * 1.2, madrid * 1.2, 47e6, 49e6],
+            }
+        )
+        accuracy = pd.DataFrame(
+            {
+                "series_group": "electricity_demand_regional",
+                "variable": "electricity_demand_mwh",
+                "frequency": "year",
+                "method": ["naive", "drift"],
+                "mape_pct": [3.1, 2.4],
+                "coverage_80_pct": [70.0, 80.0],
+                "coverage_95_pct": [90.0, 95.0],
+                "forecasts": [57, 57],
+                "selected": [False, True],
+                "model_version": forecast.MODEL_VERSION,
+            }
+        )
+        return table, accuracy
+
+    forecast.load_into_warehouse(*results(28e6), warehouse_path=path)
+    forecast.load_into_warehouse(*results(30e6), warehouse_path=path)
+    with duckdb.connect(str(path), read_only=True) as connection:
+        counts = connection.execute(
+            "SELECT (SELECT COUNT(*) FROM fact_forecast), (SELECT COUNT(*) FROM fact_forecast_accuracy)"
+        ).fetchone()
+        split = dict(
+            connection.execute(
+                "SELECT municipality_code, demand_mwh FROM municipal_demand_forecast WHERE year = 2026"
+            ).fetchall()
+        )
+        upper = connection.execute(
+            "SELECT upper_95_mwh FROM municipal_demand_forecast WHERE municipality_code = '28006' AND year = 2027"
+        ).fetchone()[0]
+    assert counts == (4, 2)
+    # Madrid's region forecast is shared 27:1 between its two municipalities,
+    # using the latest year only.
+    assert split["28079"] == pytest.approx(30e6 * 27 / 28)
+    assert split["28006"] == pytest.approx(30e6 / 28)
+    assert split["08019"] == pytest.approx(45e6)
+    assert upper == pytest.approx(36e6 / 28)

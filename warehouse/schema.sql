@@ -87,6 +87,22 @@ CREATE TABLE IF NOT EXISTS fact_electricity_monthly (
     PRIMARY KEY (scope_code, year, month)
 );
 
+-- Final price of wholesale electricity per month (REE): the components
+-- add up to the final price; "other" is what REE does not break down.
+CREATE TABLE IF NOT EXISTS fact_electricity_price (
+    year                          INTEGER    NOT NULL,
+    month                         INTEGER    NOT NULL,
+    day_ahead_price_eur_mwh       DOUBLE,
+    intraday_price_eur_mwh        DOUBLE,
+    adjustment_services_eur_mwh   DOUBLE,
+    capacity_payments_eur_mwh     DOUBLE,
+    gas_cap_adjustment_eur_mwh    DOUBLE,   -- Royal Decree-Law 10/2022, June 2022 to 2024
+    other_components_eur_mwh      DOUBLE,
+    final_price_eur_mwh           DOUBLE     NOT NULL,
+    closing_energy_mwh            DOUBLE,
+    PRIMARY KEY (year, month)
+);
+
 -- Access to the transmission network (REE node list and OpenStreetMap).
 CREATE TABLE IF NOT EXISTS fact_grid_access (
     municipality_code            VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
@@ -365,14 +381,41 @@ CREATE TABLE IF NOT EXISTS fact_viability_drivers (
     PRIMARY KEY (municipality_code, model_version, feature)
 );
 
-CREATE TABLE IF NOT EXISTS fact_demand_forecast (
-    scope_code          VARCHAR    NOT NULL,  -- 'ES', a region code or a province code
-    forecast_year       INTEGER    NOT NULL,
+-- Ten-year forecasts of the variables that drive a data center's operation
+-- (models/forecast.py). period is the first day of the month or year;
+-- scope_code is 'ES' (Spain), a region code or 'PEN' (the peninsular
+-- electricity system). value is the median forecast, with the bounds of
+-- its 80 % and 95 % prediction intervals.
+CREATE TABLE IF NOT EXISTS fact_forecast (
+    variable            VARCHAR    NOT NULL,  -- e.g. electricity_demand_mwh, population
+    scope_code          VARCHAR    NOT NULL,
+    frequency           VARCHAR    NOT NULL,  -- 'month' or 'year'
+    period              DATE       NOT NULL,
     model_version       VARCHAR    NOT NULL,
-    demand_gwh          DOUBLE     NOT NULL,
-    lower_bound_gwh     DOUBLE,
-    upper_bound_gwh     DOUBLE,
-    PRIMARY KEY (scope_code, forecast_year, model_version)
+    method              VARCHAR    NOT NULL,  -- the method kept by the backtest
+    specification       VARCHAR,              -- e.g. ETS(A,Ad,A) or SARIMA(1, 0, 1)(0, 1, 1)[12]
+    value               DOUBLE     NOT NULL,
+    lower_80            DOUBLE,
+    upper_80            DOUBLE,
+    lower_95            DOUBLE,
+    upper_95            DOUBLE,
+    PRIMARY KEY (variable, scope_code, frequency, period, model_version)
+);
+
+-- Rolling-origin backtest of every candidate method: mean absolute
+-- percentage error and how often the intervals contained the actual value.
+CREATE TABLE IF NOT EXISTS fact_forecast_accuracy (
+    series_group        VARCHAR    NOT NULL,
+    variable            VARCHAR    NOT NULL,
+    frequency           VARCHAR    NOT NULL,
+    method              VARCHAR    NOT NULL,
+    mape_pct            DOUBLE,               -- NULL when the method failed
+    coverage_80_pct     DOUBLE,
+    coverage_95_pct     DOUBLE,
+    forecasts           INTEGER    NOT NULL,  -- forecasts compared with actual values
+    selected            BOOLEAN    NOT NULL,
+    model_version       VARCHAR    NOT NULL,
+    PRIMARY KEY (series_group, method, model_version)
 );
 
 -- Energy situation of each municipality in the latest year with data:
@@ -577,3 +620,34 @@ CROSS JOIN latest
 LEFT JOIN fact_environment AS e ON e.municipality_code = m.municipality_code
 LEFT JOIN fact_land AS l ON l.municipality_code = m.municipality_code
 LEFT JOIN fact_emissions_region AS c ON c.region_code = m.region_code AND c.year = latest.year;
+
+-- Ten-year electricity demand of each municipality: its region's yearly
+-- forecast times the municipality's share of the regional consumption in
+-- the latest year (the same population-based split as fact_energy).
+CREATE OR REPLACE VIEW municipal_demand_forecast AS
+WITH latest AS (SELECT MAX(year) AS year FROM fact_energy),
+shares AS (
+    SELECT
+        e.municipality_code,
+        m.region_code,
+        e.electricity_consumption_mwh
+            / SUM(e.electricity_consumption_mwh) OVER (PARTITION BY m.region_code) AS regional_share
+    FROM fact_energy AS e
+    JOIN latest ON e.year = latest.year
+    JOIN dim_municipality AS m ON m.municipality_code = e.municipality_code
+    WHERE e.electricity_consumption_mwh IS NOT NULL
+)
+SELECT
+    s.municipality_code,
+    YEAR(f.period)                      AS year,
+    f.model_version,
+    f.value * s.regional_share          AS demand_mwh,
+    f.lower_80 * s.regional_share       AS lower_80_mwh,
+    f.upper_80 * s.regional_share       AS upper_80_mwh,
+    f.lower_95 * s.regional_share       AS lower_95_mwh,
+    f.upper_95 * s.regional_share       AS upper_95_mwh
+FROM shares AS s
+JOIN fact_forecast AS f
+    ON f.scope_code = s.region_code
+    AND f.variable = 'electricity_demand_mwh'
+    AND f.frequency = 'year';

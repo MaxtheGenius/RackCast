@@ -1,5 +1,5 @@
-"""Run the complete RackCast data pipeline: every ETL step, the warehouse build
-and the viability model.
+"""Run the complete RackCast data pipeline: every ETL step, the warehouse build,
+the viability model and the time series forecasts.
 
 New ETL scripts are added to ``STEPS`` in the order they must run. Each step
 exposes a ``run(year, force)`` function.
@@ -36,12 +36,13 @@ from etl import (
     extract_miteco_water_status,
     extract_natural_hazards,
     extract_ree_electricity,
+    extract_ree_prices,
     extract_sepe_unemployment,
     extract_telecom,
 )
 from etl.config import REFERENCE_YEAR, ROOT_DIR
 from etl.utils import get_logger
-from models import viability
+from models import forecast, viability
 from warehouse import build_warehouse
 
 # The master municipality table must run first: every other step joins to it.
@@ -52,6 +53,7 @@ STEPS = [
     # Climate interpolates station data, so it needs the municipal coordinates.
     ("AEMET climate", extract_aemet_climate.run),
     ("REE electricity", extract_ree_electricity.run),
+    ("REE electricity prices", extract_ree_prices.run),
     # The grid step places substations in municipalities, so it also needs the geography.
     ("Grid substations", extract_grid_substations.run),
     ("MITECO reservoirs", extract_miteco_reservoirs.run),
@@ -106,7 +108,7 @@ def run_tests(log_path: Path = LOG_PATH) -> int:
 
 def main(year: int = REFERENCE_YEAR, force: bool = False, check: bool = False) -> int:
     """Run every ETL step in order, rebuild the Data Warehouse, score the
-    municipalities and optionally test.
+    municipalities, forecast and optionally test.
 
     Returns the exit code: 0 when everything passed.
     """
@@ -119,6 +121,8 @@ def main(year: int = REFERENCE_YEAR, force: bool = False, check: bool = False) -
         build_warehouse.build()
         logger.info("Step: Viability model")
         viability.run()
+        logger.info("Step: Time series forecasts")
+        forecast.run()
         logger.info("Pipeline finished")
     except Exception:
         logger.exception("Pipeline failed")

@@ -125,3 +125,31 @@ def _frame_map(ax: plt.Axes, title: str) -> None:
     for spine in ax.spines.values():
         spine.set_visible(False)
     ax.set_title(title)
+
+
+def fan_chart(
+    ax: plt.Axes,
+    history: pd.Series,
+    forecast: pd.DataFrame,
+    color: str = CATEGORICAL[0],
+    label: str | None = None,
+    scale: float = 1.0,
+) -> None:
+    """History as a solid line, the forecast as a dashed one with its intervals.
+
+    ``forecast`` has the ``period``, ``value`` and ``lower_/upper_80`` and
+    ``_95`` columns of ``fact_forecast``; ``scale`` divides every value (for
+    example 1e6 to plot MWh as TWh). The 95 % band is lighter than the 80 %
+    one; the dashed line starts at the last observation so the two connect.
+    """
+    forecast = forecast.sort_values("period")
+    periods = pd.to_datetime(forecast["period"])
+    ax.fill_between(periods, forecast["lower_95"] / scale, forecast["upper_95"] / scale, color=color, alpha=0.12, lw=0)
+    ax.fill_between(periods, forecast["lower_80"] / scale, forecast["upper_80"] / scale, color=color, alpha=0.25, lw=0)
+    ax.plot(history.index, history.to_numpy() / scale, color=color, lw=2, label=label)
+    joined_periods = [history.index[-1], *periods]
+    joined_values = [history.iloc[-1] / scale, *(forecast["value"] / scale)]
+    ax.plot(joined_periods, joined_values, color=color, lw=2, ls=(0, (4, 2)))
+    ax.axvline(history.index[-1], color=GRID, lw=1, zorder=0)
+    ax.grid(axis="y")
+    ax.grid(axis="x", visible=False)
