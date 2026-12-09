@@ -68,6 +68,8 @@ python -m etl.extract_ine_municipalities --year 2026
 | `extract_ine_water.py` | INE table 48779, public water supply per region in liters per inhabitant and day | `data/processed/fact_water_supply_region.parquet` |
 | `extract_ign_transport.py` | IGN national transport networks (IDEE OGC API Features): motorways and dual carriageways, airports and ports of general interest | `data/processed/fact_transport.parquet` |
 | `extract_telecom.py` | SETELECO, broadband and mobile coverage per municipality, 2023-2025; PeeringDB, Internet exchange points and data centers; TeleGeography Submarine Cable Map, cable landings; IGN, electrified railways | `data/processed/fact_broadband_coverage.parquet`, `data/processed/fact_telecom.parquet` |
+| `extract_catastro_land.py` | Catastro, municipal statistics of the urban real estate cadastre: plots, vacant plots, properties by use and land value | `data/processed/fact_land.parquet` |
+| `extract_natural_hazards.py` | MITECO SNCZI, population at risk in the 100-year and 500-year flood zones; EFEHR, 2020 European Seismic Hazard Model | `data/processed/fact_natural_hazards.parquet` |
 
 The first run downloads the AEMET climate data in about 250 requests of 15 days each, which takes 10 to 20 minutes because AEMET limits the number of requests per minute. The download can be interrupted at any time: the next run resumes where it stopped. AEMET measures at about 900 stations, so each municipality receives the inverse-distance-weighted average of its four nearest stations, per year and variable. A station-year is used only if it has at least 300 valid days of that variable.
 
@@ -90,6 +92,13 @@ The telecom step takes each municipality's share of households covered by fiber 
 
 IXPs and data centers come from PeeringDB, where operators register them, and cable landings from TeleGeography's Submarine Cable Map (CC BY-NC-SA 3.0). Both list the current situation, so these distances have no history. If a source cannot be downloaded, the error shows its address and where to save it by hand; the next run uses the saved file.
 
+The land step reads the Catastro's municipal statistics for the latest year published (each June, with the register on 31 December of the previous year). It keeps the urban land area, the vacant urban plots (solares) and their area, the vacant plots of more than 1 ha, which is the size a large data center needs, the industrial properties and their share of all urban properties, and the mean cadastral value of urban land per m². The cadastral value is a tax value, below the market price, and each municipality was last valued in a different year, which the table records. It is used because it covers almost every municipality. The Basque Country and Navarre keep their own cadastres, so their municipalities have no land indicators. The Catastro publishes these tables in the Excel 97-2003 format, which pandas reads with the `xlrd` package listed in `requirements.txt`.
+
+The natural hazards step measures two risks:
+
+- river floods: from MITECO's flood risk maps, the inhabitants of each municipality inside the 100-year and 500-year flood zones of the areas of potential significant flood risk (ARPSI), their share of the population and the area of the 100-year zone. The maps cover the river basin districts managed by the State and the islands; the internal basins of Catalonia and the Andalusian Mediterranean basins are mapped by their regional governments, so their municipalities have no flood indicators rather than a false zero;
+- earthquakes: the peak ground acceleration on rock with a 10 % probability of being exceeded in 50 years (a 475-year return period) of the 2020 European Seismic Hazard Model (ESHM20, CC BY 4.0), interpolated from its 0.1° grid. Each value is placed in the bands of the Spanish seismic code NCSE-02: low below 0.04 g, where no seismic design is required, moderate up to 0.08 g, high up to 0.12 g and very high above. The model does not cover the Canary Islands or Melilla.
+
 ## Building the Data Warehouse
 
 The Data Warehouse is a DuckDB file at `warehouse/rackcast.duckdb` with a star schema defined in `warehouse/schema.sql`. It is rebuilt from the processed zone at the end of every pipeline run, or on its own with:
@@ -109,6 +118,8 @@ Municipal electricity consumption (`fact_energy`) is estimated during the build:
 Municipal water use (`fact_water.municipal_water_use_hm3`) is estimated the same way: the population multiplied by the water the public network distributes per inhabitant and day in the region, from the latest INE survey up to that year. The view `water_profile` summarizes each municipality's last ten years of reservoir data (mean fill, water stress index and number of drought years), its latest estimated water use and the status of its water bodies.
 
 The view `telecom_profile` brings together each municipality's coverage in the latest year with data and its distances to the digital infrastructure.
+
+The view `land_profile` brings together each municipality's land indicators and natural hazards.
 
 Every fact table `fact_<domain>` is loaded automatically from `data/processed/fact_<domain>.parquet` when that file exists. A new ETL step only has to write its Parquet file with column names that match `warehouse/schema.sql`; a column the schema does not define stops the build with an error.
 

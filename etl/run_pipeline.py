@@ -21,6 +21,7 @@ from pathlib import Path
 
 from etl import (
     extract_aemet_climate,
+    extract_catastro_land,
     extract_gisco_geography,
     extract_grid_substations,
     extract_ign_transport,
@@ -29,6 +30,7 @@ from etl import (
     extract_ine_water,
     extract_miteco_reservoirs,
     extract_miteco_water_status,
+    extract_natural_hazards,
     extract_ree_electricity,
     extract_telecom,
 )
@@ -51,6 +53,10 @@ STEPS = [
     ("INE water supply", extract_ine_water.run),
     ("IGN transport", extract_ign_transport.run),
     ("Telecommunications", extract_telecom.run),
+    ("Catastro land", extract_catastro_land.run),
+    # Flood coverage depends on each municipality's river basin district,
+    # which the water status step assigns.
+    ("Natural hazards", extract_natural_hazards.run),
 ]
 
 logger = get_logger("pipeline")

@@ -214,15 +214,36 @@ CREATE TABLE IF NOT EXISTS fact_transport (
     logistics_access_index  DOUBLE
 );
 
+-- Urban land of each municipality in the Catastro's municipal statistics:
+-- plots, vacant plots by size, industrial use and cadastral land value.
+-- The Basque Country and Navarre keep their own cadastres and have no rows.
 CREATE TABLE IF NOT EXISTS fact_land (
-    municipality_code          VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
-    year                       INTEGER    NOT NULL,
-    industrial_land_price_eur_m2 DOUBLE,
-    available_industrial_plots INTEGER,
-    industrial_zoning          BOOLEAN,
-    flood_risk_index           DOUBLE,
-    seismic_risk_index         DOUBLE,
-    PRIMARY KEY (municipality_code, year)
+    municipality_code           VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
+    cadastre_year               INTEGER,  -- register on 31 December of the previous year
+    urban_land_km2              DOUBLE,
+    urban_plots                 INTEGER,
+    vacant_plots                INTEGER,  -- urban plots without buildings (solares)
+    vacant_land_ha              DOUBLE,
+    vacant_plots_1000_10000m2   INTEGER,
+    vacant_plots_over_1ha       INTEGER,
+    industrial_properties       INTEGER,
+    industrial_share_pct        DOUBLE,   -- share of all urban properties
+    land_cadastral_value_eur_m2 DOUBLE,   -- cadastral (tax) value of urban land, below market price
+    cadastral_valuation_year    INTEGER   -- year of the municipality's last cadastral valuation
+);
+
+-- River flood risk (MITECO SNCZI, 100-year and 500-year floods) and seismic
+-- hazard (ESHM20 peak ground acceleration, 475-year return period).
+CREATE TABLE IF NOT EXISTS fact_natural_hazards (
+    municipality_code           VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
+    flood_risk_areas            INTEGER,  -- areas of potential significant flood risk (ARPSI)
+    flood_population_t100       INTEGER,  -- inhabitants in the 100-year flood zone
+    flood_population_t100_pct   DOUBLE,
+    flood_risk_area_t100_km2    DOUBLE,
+    flood_population_t500       INTEGER,
+    flood_population_t500_pct   DOUBLE,
+    seismic_pga_475_g           DOUBLE,   -- peak ground acceleration on rock, in g
+    seismic_hazard_band         VARCHAR   -- low, moderate, high or very high (NCSE-02 limits)
 );
 
 CREATE TABLE IF NOT EXISTS fact_socioeconomic (
@@ -367,3 +388,26 @@ LEFT JOIN fact_broadband_coverage AS c
     ON c.municipality_code = m.municipality_code AND c.year = latest.year
 LEFT JOIN fact_telecom AS t
     ON t.municipality_code = m.municipality_code;
+
+-- Land and natural hazards of each municipality, for the models and the
+-- simulator.
+CREATE OR REPLACE VIEW land_profile AS
+SELECT
+    m.municipality_code,
+    l.cadastre_year,
+    l.urban_land_km2,
+    l.vacant_plots,
+    l.vacant_land_ha,
+    l.vacant_plots_over_1ha,
+    l.industrial_properties,
+    l.industrial_share_pct,
+    l.land_cadastral_value_eur_m2,
+    h.flood_risk_areas,
+    h.flood_population_t100,
+    h.flood_population_t100_pct,
+    h.flood_population_t500_pct,
+    h.seismic_pga_475_g,
+    h.seismic_hazard_band
+FROM dim_municipality AS m
+LEFT JOIN fact_land AS l ON l.municipality_code = m.municipality_code
+LEFT JOIN fact_natural_hazards AS h ON h.municipality_code = m.municipality_code;

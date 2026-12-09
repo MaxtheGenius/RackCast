@@ -24,6 +24,7 @@ FACT_TABLES = {
     "fact_telecom",
     "fact_transport",
     "fact_land",
+    "fact_natural_hazards",
     "fact_socioeconomic",
     "fact_viability_score",
     "fact_demand_forecast",
@@ -289,3 +290,26 @@ def test_telecom_profile_uses_latest_coverage(tmp_path) -> None:
         "FROM telecom_profile WHERE municipality_code = '28079'"
     ).fetchone()
     assert row == (2025, 99.4, 100.0, "DE-CIX Madrid", 25)
+
+
+def test_land_profile_joins_land_and_hazards(tmp_path) -> None:
+    pd.DataFrame(
+        {"municipality_code": ["28079"], "cadastre_year": [2026], "vacant_plots_over_1ha": [120], "industrial_properties": [11718]}
+    ).to_parquet(tmp_path / "fact_land.parquet", index=False)
+    pd.DataFrame(
+        {"municipality_code": ["28079", "08019"], "seismic_pga_475_g": [0.0105, 0.0318], "seismic_hazard_band": ["low", "low"]}
+    ).to_parquet(tmp_path / "fact_natural_hazards.parquet", index=False)
+
+    connection = duckdb.connect()
+    build_warehouse.create_schema(connection)
+    build_warehouse.load_dimensions(connection, _sample_municipalities())
+    build_warehouse.load_facts(connection, processed_dir=tmp_path)
+
+    rows = dict(
+        (code, (plots, band))
+        for code, plots, band in connection.execute(
+            "SELECT municipality_code, vacant_plots_over_1ha, seismic_hazard_band FROM land_profile"
+        ).fetchall()
+    )
+    assert rows["28079"] == (120, "low")
+    assert rows["08019"] == (None, "low")  # no cadastre row: land stays empty
