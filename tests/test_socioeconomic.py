@@ -84,12 +84,14 @@ def _socioeconomic_inputs(tmp_path: Path) -> tuple[Path, Path]:
         "Total Nacional;28 Madrid;28079 Madrid;Industria;2025;8.000",
         "Total Nacional;28 Madrid;28079 Madrid;J Información y comunicaciones;2025;15.000",
         "Total Nacional;08 Barcelona;08019 Barcelona;Total;2025;200.000",
+        "Total Nacional;08 Barcelona;08019 Barcelona;Industria;2025;.",  # hidden by INE
     ])
     return income, companies
 
 
 def test_socioeconomic_transform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socioeconomic, "MIN_MUNICIPALITIES", 1)
+    monkeypatch.setattr(socioeconomic, "MIN_COMPANY_MUNICIPALITIES", 1)
     monkeypatch.setattr(socioeconomic, "MEDIAN_INCOME_RANGE", (10_000, 30_000))
     result = socioeconomic.transform(*_socioeconomic_inputs(tmp_path), master_codes=MASTER).set_index(["municipality_code", "year"])
     madrid = result.loc[("28079", 2024)]
@@ -98,10 +100,12 @@ def test_socioeconomic_transform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert pd.isna(result.loc[("08019", 2024), "gross_income_per_person_eur"])
     assert result.loc[("28079", 2025), "ict_companies"] == 15_000
     assert ("15026", 2024) not in result.index
+    assert pd.isna(result.loc[("08019", 2025), "industry_companies"])
 
 
 def test_socioeconomic_validation_rejects_sector_above_total(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socioeconomic, "MIN_MUNICIPALITIES", 1)
+    monkeypatch.setattr(socioeconomic, "MIN_COMPANY_MUNICIPALITIES", 1)
     monkeypatch.setattr(socioeconomic, "MEDIAN_INCOME_RANGE", (10_000, 30_000))
     frame = socioeconomic.transform(*_socioeconomic_inputs(tmp_path), master_codes=MASTER)
     frame.loc[frame["companies"].notna(), "ict_companies"] = 10**7

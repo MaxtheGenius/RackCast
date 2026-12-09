@@ -14,7 +14,10 @@ Sources:
       each year, in total, in industry and in information and
       communications (CNAE section J), by the municipality of their head
       office, 2012 onwards. INE changed the definition of an active company
-      in 2022, so the series has a break between 2021 and 2022.
+      in 2022, so the series has a break between 2021 and 2022. For about
+      1,200 very small municipalities (median population under 60) INE
+      hides the count ("."), to protect statistical confidentiality; they
+      have no company figures.
 
 The ADRH table also covers every census district and section (about 390 MB);
 only the municipal rows are kept when it is downloaded.
@@ -63,6 +66,8 @@ OUTPUT_PATH = PROCESSED_DIR / "fact_socioeconomic.parquet"
 MASTER_PATH = PROCESSED_DIR / "dim_municipality.parquet"
 
 MIN_MUNICIPALITIES = 8_000
+# INE hides the number of companies in about 1,200 very small municipalities.
+MIN_COMPANY_MUNICIPALITIES = 6_500
 # The ADRH national net income per person was 15,948 EUR in 2024; the
 # municipal median is somewhat lower because small rural towns earn less.
 MEDIAN_INCOME_RANGE = (9_000, 20_000)
@@ -147,7 +152,7 @@ def validate(result: pd.DataFrame) -> None:
     latest_companies = result[result["year"] == company_year]
     if latest_income["net_income_per_person_eur"].notna().sum() < MIN_MUNICIPALITIES:
         errors.append(f"income for only {latest_income['net_income_per_person_eur'].notna().sum()} municipalities")
-    if latest_companies["companies"].notna().sum() < MIN_MUNICIPALITIES:
+    if latest_companies["companies"].notna().sum() < MIN_COMPANY_MUNICIPALITIES:
         errors.append(f"companies for only {latest_companies['companies'].notna().sum()} municipalities")
     low, high = MEDIAN_INCOME_RANGE
     median_income = latest_income["net_income_per_person_eur"].median()
