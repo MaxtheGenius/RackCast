@@ -454,7 +454,7 @@ def _best_by_aicc(candidates):
 def _simulate(result, horizon: int, n_paths: int, rng: np.random.Generator) -> np.ndarray:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        simulated = result.simulate(horizon, anchor="end", repetitions=n_paths, random_state=rng)
+        simulated = result.simulate(horizon, anchor="end", repetitions=n_paths, rng=rng)
     # (horizon, repetitions) or (horizon, 1, repetitions) depending on the model.
     paths = np.asarray(simulated, dtype=float).reshape(horizon, -1).T
     if paths.shape != (n_paths, horizon) or not np.isfinite(paths).all():
