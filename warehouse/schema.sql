@@ -1,9 +1,10 @@
 -- RackCast Data Warehouse (DuckDB) - star schema
 --
--- Grain: one row per municipality (5-digit INE code) and year in every fact
--- table. Dimensions describe the territory; facts hold one domain each so
--- that every ETL script loads exactly one table and teammates never write to
--- the same table.
+-- Grain: one row per municipality (5-digit INE code), and per year in the
+-- facts that are time series; regional and national facts are keyed by region
+-- code or scope instead.
+-- Dimensions describe the territory; each fact holds one domain, so every
+-- ETL step writes its own tables and teammates never write to the same one.
 --
 -- Naming: snake_case, units as suffixes (_km, _mw, _mwh, _pct, _eur, _c).
 
@@ -168,15 +169,37 @@ SELECT
 FROM fact_climate
 GROUP BY municipality_code;
 
-CREATE TABLE IF NOT EXISTS fact_telecom (
+-- Share of households covered by each fixed and mobile broadband technology
+-- in June of each year (SETELECO), in % (0-100).
+CREATE TABLE IF NOT EXISTS fact_broadband_coverage (
     municipality_code       VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
     year                    INTEGER    NOT NULL,
-    fiber_coverage_pct      DOUBLE,
+    ftth_coverage_pct       DOUBLE,   -- fiber to the home
+    coverage_100mbps_pct    DOUBLE,   -- fixed networks of at least 100 Mbps
+    coverage_1gbps_pct      DOUBLE,   -- fixed networks of at least 1 Gbps
+    coverage_4g_pct         DOUBLE,
     coverage_5g_pct         DOUBLE,
-    backbone_links          INTEGER,
-    nearest_ixp_km          DOUBLE,   -- distance to the nearest Internet exchange point
-    nearest_major_node_km   DOUBLE,
+    coverage_5g_35ghz_pct   DOUBLE,   -- 5G in the 3.5 GHz band
     PRIMARY KEY (municipality_code, year)
+);
+
+-- Distances from each municipality to the digital infrastructure: the
+-- long-haul fiber backbone (electrified railways, IGN), Internet exchange
+-- points and data centers (PeeringDB) and international submarine cable
+-- landings (TeleGeography).
+CREATE TABLE IF NOT EXISTS fact_telecom (
+    municipality_code           VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
+    nearest_backbone_km         DOUBLE,   -- nearest electrified railway, a fiber backbone corridor
+    nearest_ixp_km              DOUBLE,   -- nearest Internet exchange point
+    nearest_ixp_name            VARCHAR,
+    nearest_major_hub_km        DOUBLE,   -- nearest IXP with at least 50 networks
+    nearest_major_hub_name      VARCHAR,
+    nearest_data_center_km      DOUBLE,   -- nearest colocation facility
+    nearest_data_center_name    VARCHAR,
+    data_centers_50km           INTEGER,
+    network_presences_50km      INTEGER,  -- networks present in the data centers within 50 km
+    nearest_cable_landing_km    DOUBLE,   -- nearest international submarine cable landing
+    nearest_cable_landing_name  VARCHAR
 );
 
 -- Distances from each municipality to the high-capacity road network,
@@ -312,3 +335,35 @@ LEFT JOIN reserve AS r ON r.municipality_code = m.municipality_code
 LEFT JOIN latest_use AS u ON u.municipality_code = m.municipality_code
 LEFT JOIN fact_reservoir_access AS a ON a.municipality_code = m.municipality_code
 LEFT JOIN fact_water_status AS s ON s.municipality_code = m.municipality_code;
+
+
+-- Connectivity of each municipality: coverage in the latest year with data
+-- and access to the digital infrastructure.
+CREATE OR REPLACE VIEW telecom_profile AS
+WITH latest AS (SELECT MAX(year) AS year FROM fact_broadband_coverage)
+SELECT
+    m.municipality_code,
+    latest.year                 AS coverage_year,
+    c.ftth_coverage_pct,
+    c.coverage_100mbps_pct,
+    c.coverage_1gbps_pct,
+    c.coverage_4g_pct,
+    c.coverage_5g_pct,
+    c.coverage_5g_35ghz_pct,
+    t.nearest_backbone_km,
+    t.nearest_ixp_km,
+    t.nearest_ixp_name,
+    t.nearest_major_hub_km,
+    t.nearest_major_hub_name,
+    t.nearest_data_center_km,
+    t.nearest_data_center_name,
+    t.data_centers_50km,
+    t.network_presences_50km,
+    t.nearest_cable_landing_km,
+    t.nearest_cable_landing_name
+FROM dim_municipality AS m
+CROSS JOIN latest
+LEFT JOIN fact_broadband_coverage AS c
+    ON c.municipality_code = m.municipality_code AND c.year = latest.year
+LEFT JOIN fact_telecom AS t
+    ON t.municipality_code = m.municipality_code;

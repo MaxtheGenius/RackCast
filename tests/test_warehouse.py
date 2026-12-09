@@ -20,6 +20,7 @@ FACT_TABLES = {
     "fact_water_status",
     "fact_water_supply_region",
     "fact_climate",
+    "fact_broadband_coverage",
     "fact_telecom",
     "fact_transport",
     "fact_land",
@@ -257,3 +258,34 @@ def test_municipal_water_use_and_water_profile(tmp_path) -> None:
     ).fetchone()
     assert row[:3] == (50.0, 0.5, 1)
     assert row[3] == pytest.approx(use[2025], abs=1e-4)
+
+
+def test_telecom_profile_uses_latest_coverage(tmp_path) -> None:
+    """The view joins the latest coverage year with the infrastructure distances."""
+    pd.DataFrame(
+        {
+            "municipality_code": ["28079", "28079"],
+            "year": [2024, 2025],
+            "ftth_coverage_pct": [99.0, 99.4],
+            "coverage_5g_pct": [98.0, 100.0],
+        }
+    ).to_parquet(tmp_path / "fact_broadband_coverage.parquet", index=False)
+    pd.DataFrame(
+        {
+            "municipality_code": ["28079"],
+            "nearest_ixp_km": [7.5],
+            "nearest_ixp_name": ["DE-CIX Madrid"],
+            "data_centers_50km": [25],
+        }
+    ).to_parquet(tmp_path / "fact_telecom.parquet", index=False)
+
+    connection = duckdb.connect()
+    build_warehouse.create_schema(connection)
+    build_warehouse.load_dimensions(connection, _sample_municipalities())
+    build_warehouse.load_facts(connection, processed_dir=tmp_path)
+
+    row = connection.execute(
+        "SELECT coverage_year, ftth_coverage_pct, coverage_5g_pct, nearest_ixp_name, data_centers_50km "
+        "FROM telecom_profile WHERE municipality_code = '28079'"
+    ).fetchone()
+    assert row == (2025, 99.4, 100.0, "DE-CIX Madrid", 25)

@@ -72,13 +72,13 @@ def test_road_points_thin_out_vertices_and_drop_heights() -> None:
 
 def test_airports_keep_commercial_aerodromes_only(tmp_path: Path) -> None:
     raw_dir, _ = _write_inputs(tmp_path)
-    frame = transport.airports(transport._features("aerodromes", raw_dir))
+    frame = transport.airports(transport.read_features("aerodromes", raw_dir))
     assert sorted(frame["iata"]) == ["MAD", "SVQ"]
 
 
 def test_ports_keep_general_interest_ports(tmp_path: Path) -> None:
     raw_dir, _ = _write_inputs(tmp_path)
-    frame, missing = transport.ports(transport._features("ports", raw_dir))
+    frame, missing = transport.ports(transport.read_features("ports", raw_dir))
     assert sorted(frame["name"]) == ["Puerto de Sevilla y su ría", "Puerto de Valencia"]
     assert "Puerto de Barcelona" in missing
 

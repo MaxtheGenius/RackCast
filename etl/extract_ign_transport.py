@@ -38,7 +38,7 @@ import pandas as pd
 import requests
 
 from etl.config import HTTP_RETRIES, HTTP_TIMEOUT_SECONDS, PROCESSED_DIR, RAW_DIR, REFERENCE_YEAR
-from etl.geo import nearest_distance_km
+from etl.geo import line_vertices, nearest_distance_km
 from etl.utils import get_logger, write_parquet
 
 API_URL = "https://api-features.idee.es/collections/{collection}/items"
@@ -92,10 +92,6 @@ logger = get_logger("ign_transport")
 # --------------------------------------------------------------------------
 
 
-def _page_path(name: str, page: int) -> Path:
-    return RAW_IGN_DIR / name / f"page_{page:03d}.json.gz"
-
-
 def _get(session: requests.Session, collection: str, params: dict) -> dict:
     for attempt in range(1, HTTP_RETRIES + 2):
         try:
@@ -110,15 +106,20 @@ def _get(session: requests.Session, collection: str, params: dict) -> dict:
     raise AssertionError("unreachable")
 
 
-def _download_collection(session: requests.Session, name: str, collection: str, filters: dict, force: bool) -> None:
-    """Download every page of a collection into the raw zone (gzip, cached)."""
-    done_marker = RAW_IGN_DIR / name / "complete"
+def download_collection(
+    session: requests.Session, name: str, collection: str, filters: dict, force: bool, raw_dir: Path = RAW_IGN_DIR
+) -> None:
+    """Download every page of an IDEE collection into the raw zone (gzip, cached).
+
+    Pages are saved under ``raw_dir/name``. Also used by the telecom step.
+    """
+    done_marker = raw_dir / name / "complete"
     if done_marker.exists() and not force:
         logger.info("Using cached files in %s", done_marker.parent)
         return
     page = 0
     while True:
-        path = _page_path(name, page)
+        path = raw_dir / name / f"page_{page:03d}.json.gz"
         if path.exists() and not force:
             answer = json.loads(gzip.decompress(path.read_bytes()))
         else:
@@ -141,12 +142,13 @@ def extract(force: bool = False) -> None:
     session = requests.Session()
     session.headers["User-Agent"] = "RackCast/1.0 (academic data pipeline)"
     for name, filters in ROAD_QUERIES.items():
-        _download_collection(session, name, "roadlink", filters, force)
-    _download_collection(session, "aerodromes", "aerodromenode", {}, force)
-    _download_collection(session, "ports", "portnode", {}, force)
+        download_collection(session, name, "roadlink", filters, force)
+    download_collection(session, "aerodromes", "aerodromenode", {}, force)
+    download_collection(session, "ports", "portnode", {}, force)
 
 
-def _features(name: str, raw_dir: Path) -> list[dict]:
+def read_features(name: str, raw_dir: Path) -> list[dict]:
+    """Every feature of a collection downloaded by ``download_collection``."""
     features = []
     for path in sorted((raw_dir / name).glob("page_*.json.gz")):
         features.extend(json.loads(gzip.decompress(path.read_bytes())).get("features", []))
@@ -160,23 +162,7 @@ def _features(name: str, raw_dir: Path) -> list[dict]:
 
 def road_points(features: list[dict], spacing: float = VERTEX_SPACING_DEG) -> np.ndarray:
     """Vertices of the road sections as (latitude, longitude), thinned out."""
-    points = []
-    for feature in features:
-        geometry = feature.get("geometry") or {}
-        lines = geometry.get("coordinates", [])
-        if geometry.get("type") == "LineString":
-            lines = [lines]
-        for line in lines:
-            line = np.asarray(line, dtype=float)[:, :2]
-            kept = [line[0]]
-            for vertex in line[1:]:
-                if np.abs(vertex - kept[-1]).max() >= spacing:
-                    kept.append(vertex)
-            if not np.array_equal(kept[-1], line[-1]):
-                kept.append(line[-1])
-            points.extend(kept)
-    points = np.asarray(points)
-    return points[:, ::-1] if len(points) else np.empty((0, 2))
+    return line_vertices(features, spacing)
 
 
 def airports(features: list[dict]) -> pd.DataFrame:
@@ -228,10 +214,10 @@ def transform(raw_dir: Path = RAW_IGN_DIR, geography_path: Path = GEOGRAPHY_PATH
     municipalities = (
         pd.read_parquet(geography_path, columns=["municipality_code", "latitude", "longitude"]).dropna().reset_index(drop=True)
     )
-    road_features = [feature for name in ROAD_QUERIES for feature in _features(name, raw_dir)]
+    road_features = [feature for name in ROAD_QUERIES for feature in read_features(name, raw_dir)]
     roads = road_points(road_features)
-    airport_frame = airports(_features("aerodromes", raw_dir))
-    port_frame, missing_ports = ports(_features("ports", raw_dir))
+    airport_frame = airports(read_features("aerodromes", raw_dir))
+    port_frame, missing_ports = ports(read_features("ports", raw_dir))
     if missing_ports:
         logger.info("Ports of general interest not found in the IGN layer: %s", ", ".join(missing_ports))
 

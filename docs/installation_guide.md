@@ -67,6 +67,7 @@ python -m etl.extract_ine_municipalities --year 2026
 | `extract_miteco_water_status.py` | MITECO, status of surface and groundwater bodies in the river basin management plans 2022-2027 | `data/processed/fact_water_status.parquet` |
 | `extract_ine_water.py` | INE table 48779, public water supply per region in liters per inhabitant and day | `data/processed/fact_water_supply_region.parquet` |
 | `extract_ign_transport.py` | IGN national transport networks (IDEE OGC API Features): motorways and dual carriageways, airports and ports of general interest | `data/processed/fact_transport.parquet` |
+| `extract_telecom.py` | SETELECO, broadband and mobile coverage per municipality, 2023-2025; PeeringDB, Internet exchange points and data centers; TeleGeography Submarine Cable Map, cable landings; IGN, electrified railways | `data/processed/fact_broadband_coverage.parquet`, `data/processed/fact_telecom.parquet` |
 
 The first run downloads the AEMET climate data in about 250 requests of 15 days each, which takes 10 to 20 minutes because AEMET limits the number of requests per minute. The download can be interrupted at any time: the next run resumes where it stopped. AEMET measures at about 900 stations, so each municipality receives the inverse-distance-weighted average of its four nearest stations, per year and variable. A station-year is used only if it has at least 300 valid days of that variable.
 
@@ -79,6 +80,15 @@ REE's maps of the grid capacity available for new demand are not used: REE withd
 The water steps read MITECO's public ArcGIS layers, the same data behind its hydrological bulletin and river basin plan viewers. Each municipality's water reserve is the reservoirs within 100 km: their stored volume, their fill and, as a hydrological drought, any year whose fill is below the 25th percentile of the same reservoirs since 1990. The bulletin covers the mainland only, so the Balearic and Canary Islands, Ceuta and Melilla have no reservoir indicators. Water quality is the share of rivers and lakes within 25 km in good status, and water stress includes whether the municipality lies over an aquifer in poor quantitative status (more water abstracted than recharged).
 
 The transport step measures, from each municipality's centroid, the straight-line distance to the interurban high-capacity road network (motorways and dual carriageways of the main road network; urban roads have no road class in the IGN data), to the nearest airport with an IATA code and to the nearest of the 46 ports of general interest of the State. The logistics access index combines them from 0 to 100: each distance becomes a proximity score `exp(-distance / scale)`, with scales of 10 km for motorways, 50 km for airports and 100 km for ports, weighted 50 %, 25 % and 25 %.
+
+The telecom step takes each municipality's share of households covered by fiber to the home (FTTH), by fixed networks of at least 100 Mbps and 1 Gbps, and by 4G, 5G and 5G in the 3.5 GHz band, in June of each year, from the coverage data that SETELECO publishes for reuse. It also measures, from each municipality's centroid, the distance to:
+
+- the long-haul fiber backbone: no open source publishes its routes, so the nearest electrified railway is used as a proxy, because ADIF leases the fiber laid along its rail network (REE's Reintel does the same along its high-voltage lines, which the grid step already covers);
+- the nearest Internet exchange point (IXP) with at least 10 connected networks, and the nearest major hub, an IXP with at least 50 networks (today in Madrid and Barcelona);
+- the nearest colocation data center, with the number of data centers and of network presences within 50 km, which measure the size of the local digital ecosystem;
+- the nearest landing station of a submarine cable in service that reaches another country.
+
+IXPs and data centers come from PeeringDB, where operators register them, and cable landings from TeleGeography's Submarine Cable Map (CC BY-NC-SA 3.0). Both list the current situation, so these distances have no history. If a source cannot be downloaded, the error shows its address and where to save it by hand; the next run uses the saved file.
 
 ## Building the Data Warehouse
 
@@ -97,6 +107,8 @@ The view `climate_normals` summarizes the reference period per municipality: the
 Municipal electricity consumption (`fact_energy`) is estimated during the build: each region's demand is shared out among its municipalities by population, because no open source publishes municipal consumption for the whole of Spain. The view `energy_profile` brings together, for the latest year, each municipality's estimated consumption, its region's electricity balance and its access to the grid.
 
 Municipal water use (`fact_water.municipal_water_use_hm3`) is estimated the same way: the population multiplied by the water the public network distributes per inhabitant and day in the region, from the latest INE survey up to that year. The view `water_profile` summarizes each municipality's last ten years of reservoir data (mean fill, water stress index and number of drought years), its latest estimated water use and the status of its water bodies.
+
+The view `telecom_profile` brings together each municipality's coverage in the latest year with data and its distances to the digital infrastructure.
 
 Every fact table `fact_<domain>` is loaded automatically from `data/processed/fact_<domain>.parquet` when that file exists. A new ETL step only has to write its Parquet file with column names that match `warehouse/schema.sql`; a column the schema does not define stops the build with an error.
 

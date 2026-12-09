@@ -97,6 +97,33 @@ def polygon_centroid(polygons: list[list[np.ndarray]]) -> tuple[float, float]:
     return weighted_y / total_weight, weighted_x / total_weight
 
 
+def line_vertices(features: list[dict[str, Any]], spacing: float) -> np.ndarray:
+    """Vertices of GeoJSON line features as (latitude, longitude), thinned out.
+
+    A vertex closer than ``spacing`` degrees to the previous kept vertex is
+    dropped; the first and last vertices of every line are always kept and
+    heights (Z values) are ignored. Used to measure distances to roads and
+    railways with far fewer points than the source geometry.
+    """
+    points = []
+    for feature in features:
+        geometry = feature.get("geometry") or {}
+        lines = geometry.get("coordinates", [])
+        if geometry.get("type") == "LineString":
+            lines = [lines]
+        for line in lines:
+            line = np.asarray(line, dtype=float)[:, :2]
+            kept = [line[0]]
+            for vertex in line[1:]:
+                if np.abs(vertex - kept[-1]).max() >= spacing:
+                    kept.append(vertex)
+            if not np.array_equal(kept[-1], line[-1]):
+                kept.append(line[-1])
+            points.extend(kept)
+    points = np.asarray(points)
+    return points[:, ::-1] if len(points) else np.empty((0, 2))
+
+
 def haversine_km(
     latitude_1: np.ndarray | float,
     longitude_1: np.ndarray | float,

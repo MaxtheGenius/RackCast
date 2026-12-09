@@ -30,6 +30,7 @@ from etl import (
     extract_miteco_reservoirs,
     extract_miteco_water_status,
     extract_ree_electricity,
+    extract_telecom,
 )
 from etl.config import REFERENCE_YEAR, ROOT_DIR
 from etl.utils import get_logger
@@ -49,6 +50,7 @@ STEPS = [
     ("MITECO water status", extract_miteco_water_status.run),
     ("INE water supply", extract_ine_water.run),
     ("IGN transport", extract_ign_transport.run),
+    ("Telecommunications", extract_telecom.run),
 ]
 
 logger = get_logger("pipeline")
