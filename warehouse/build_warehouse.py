@@ -78,10 +78,7 @@ def load_facts(connection: duckdb.DuckDBPyConnection, processed_dir: Path = PROC
 
     Each fact table ``fact_<domain>`` is filled from
     ``data/processed/fact_<domain>.parquet`` when that file exists, so a new
-    ETL step only has to write its file. Columns are matched by name; columns
-    of the table that the file does not provide stay empty (NULL). A file
-    column that the table does not have is an error, because it would be lost
-    silently otherwise.
+    ETL step only has to write its file.
     """
     tables = [
         row[0]
@@ -92,29 +89,40 @@ def load_facts(connection: duckdb.DuckDBPyConnection, processed_dir: Path = PROC
     ]
     for table in tables:
         path = processed_dir / f"{table}.parquet"
-        if not path.exists():
-            continue
-        frame = pd.read_parquet(path)
-        table_columns = [
-            row[0]
-            for row in connection.execute(
-                "SELECT column_name FROM information_schema.columns "
-                "WHERE table_name = ? ORDER BY ordinal_position",
-                [table],
-            ).fetchall()
-        ]
-        extra = sorted(set(frame.columns) - set(table_columns))
-        if extra:
-            raise ValueError(f"{path.name} has columns that {table} does not define: {extra}")
+        if path.exists():
+            load_fact_table(connection, table, pd.read_parquet(path), source=path.name)
 
-        columns = [column for column in table_columns if column in frame.columns]
-        connection.register("fact_frame", frame[columns])
-        connection.execute(
-            f"INSERT INTO {table} ({', '.join(columns)}) SELECT {', '.join(columns)} FROM fact_frame"
-        )
-        connection.unregister("fact_frame")
-        count = connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-        logger.info("%s: %d rows", table, count)
+
+def load_fact_table(
+    connection: duckdb.DuckDBPyConnection, table: str, frame: pd.DataFrame, source: str = "frame"
+) -> int:
+    """Append a data frame to a fact table and return the table's row count.
+
+    Columns are matched by name; columns of the table that the frame does not
+    provide stay empty (NULL). A frame column that the table does not have is
+    an error, because it would be lost silently otherwise.
+    """
+    table_columns = [
+        row[0]
+        for row in connection.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = ? ORDER BY ordinal_position",
+            [table],
+        ).fetchall()
+    ]
+    extra = sorted(set(frame.columns) - set(table_columns))
+    if extra:
+        raise ValueError(f"{source} has columns that {table} does not define: {extra}")
+
+    columns = [column for column in table_columns if column in frame.columns]
+    connection.register("fact_frame", frame[columns])
+    connection.execute(
+        f"INSERT INTO {table} ({', '.join(columns)}) SELECT {', '.join(columns)} FROM fact_frame"
+    )
+    connection.unregister("fact_frame")
+    count = connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    logger.info("%s: %d rows", table, count)
+    return count
 
 
 def attach_geography(municipalities: pd.DataFrame, processed_dir: Path = PROCESSED_DIR) -> pd.DataFrame:

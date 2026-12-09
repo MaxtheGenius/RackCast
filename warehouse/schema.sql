@@ -327,11 +327,20 @@ CREATE TABLE IF NOT EXISTS fact_emissions_region (
 -- Facts: model outputs
 -- ---------------------------------------------------------------------------
 
+-- Viability of each municipality for a data center (models/viability.py).
+-- The domain scores (0-100) rank each municipality against all others; the
+-- suitability score is their weighted mean; the market-fit score is the
+-- percentile of the LightGBM model trained on where data centers already
+-- are; the viability score blends the two.
 CREATE TABLE IF NOT EXISTS fact_viability_score (
     municipality_code   VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
     model_version       VARCHAR    NOT NULL,
     scored_at           TIMESTAMP  NOT NULL,
     viability_score     DOUBLE     NOT NULL,  -- 0 to 100
+    viability_rank      INTEGER,              -- 1 = most viable
+    suitability_score   DOUBLE,
+    market_fit_score    DOUBLE,
+    market_probability  DOUBLE,               -- model output, 0 to 1
     energy_score        DOUBLE,
     water_score         DOUBLE,
     climate_score       DOUBLE,
@@ -339,7 +348,21 @@ CREATE TABLE IF NOT EXISTS fact_viability_score (
     land_score          DOUBLE,
     risk_score          DOUBLE,
     socioeconomic_score DOUBLE,
+    environmental_score DOUBLE,
+    data_centers        INTEGER,              -- PeeringDB facilities in the municipality
     PRIMARY KEY (municipality_code, model_version)
+);
+
+-- Why the model scores each municipality as it does: the SHAP contribution
+-- of every feature to the model's log-odds (positive raises the market fit).
+CREATE TABLE IF NOT EXISTS fact_viability_drivers (
+    municipality_code   VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
+    model_version       VARCHAR    NOT NULL,
+    feature             VARCHAR    NOT NULL,
+    domain              VARCHAR    NOT NULL,
+    feature_value       DOUBLE,
+    shap_value          DOUBLE     NOT NULL,
+    PRIMARY KEY (municipality_code, model_version, feature)
 );
 
 CREATE TABLE IF NOT EXISTS fact_demand_forecast (

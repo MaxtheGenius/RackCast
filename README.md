@@ -32,8 +32,8 @@ Open data sources ──► ETL (Python) ──► Data Lake ──► Data Ware
 | Ingestion and ETL | Python, pandas, requests | `etl/` |
 | Data Lake | Original files + Parquet | `data/raw`, `data/processed` |
 | Data Warehouse | DuckDB (star schema) | `warehouse/` |
-| Exploratory data analysis | Jupyter, pandas, Plotly | `notebooks/` |
-| Machine learning | scikit-learn, LightGBM | `models/` |
+| Exploratory data analysis | Jupyter, pandas, matplotlib | `notebooks/` |
+| Machine learning | scikit-learn, LightGBM (SHAP explanations) | `models/` |
 | Time series | statsmodels (ARIMA / ETS) | `models/` |
 | Simulator and dashboards | Streamlit, Plotly | `app/` |
 

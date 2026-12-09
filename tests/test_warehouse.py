@@ -32,6 +32,7 @@ FACT_TABLES = {
     "fact_environment",
     "fact_emissions_region",
     "fact_viability_score",
+    "fact_viability_drivers",
     "fact_demand_forecast",
 }
 
@@ -310,12 +311,12 @@ def test_land_profile_joins_land_and_hazards(tmp_path) -> None:
     build_warehouse.load_dimensions(connection, _sample_municipalities())
     build_warehouse.load_facts(connection, processed_dir=tmp_path)
 
-    rows = dict(
-        (code, (plots, band))
+    rows = {
+        code: (plots, band)
         for code, plots, band in connection.execute(
             "SELECT municipality_code, vacant_plots_over_1ha, seismic_hazard_band FROM land_profile"
         ).fetchall()
-    )
+    }
     assert rows["28079"] == (120, "low")
     assert rows["08019"] == (None, "low")  # no cadastre row: land stays empty
 
@@ -417,3 +418,47 @@ def test_socioeconomic_metrics_and_profile(tmp_path) -> None:
         "WHERE municipality_code = '28079'"
     ).fetchone()
     assert profile == (2025, 2025, 44.8, 44.5)
+
+
+def test_viability_results_replace_the_previous_run(tmp_path) -> None:
+    from models import viability
+
+    path = tmp_path / "rackcast.duckdb"
+    with duckdb.connect(str(path)) as connection:
+        build_warehouse.create_schema(connection)
+        build_warehouse.load_dimensions(connection, _sample_municipalities())
+
+    def results(score: float) -> tuple[pd.DataFrame, pd.DataFrame]:
+        table = pd.DataFrame(
+            {
+                "municipality_code": ["28079", "08019"],
+                "model_version": viability.MODEL_VERSION,
+                "scored_at": pd.Timestamp("2026-12-09 16:00"),
+                "viability_score": [score, 70.0],
+                "viability_rank": [1, 2],
+                "environmental_score": [40.0, 55.0],
+                "data_centers": [18, 5],
+            }
+        )
+        drivers = pd.DataFrame(
+            {
+                "municipality_code": ["28079", "08019"],
+                "model_version": viability.MODEL_VERSION,
+                "feature": "population",
+                "domain": "socioeconomic",
+                "feature_value": [3.4e6, None],
+                "shap_value": [2.5, 1.9],
+            }
+        )
+        return table, drivers
+
+    viability.load_into_warehouse(*results(80.0), warehouse_path=path)
+    viability.load_into_warehouse(*results(85.0), warehouse_path=path)
+    with duckdb.connect(str(path), read_only=True) as connection:
+        rows = connection.execute(
+            "SELECT municipality_code, viability_score, data_centers FROM fact_viability_score ORDER BY 1"
+        ).fetchall()
+        drivers = connection.execute("SELECT COUNT(*), COUNT(feature_value) FROM fact_viability_drivers").fetchone()
+    assert rows == [("08019", 70.0, 5), ("28079", 85.0, 18)]
+    assert drivers == (2, 1)
+

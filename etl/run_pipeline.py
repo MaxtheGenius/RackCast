@@ -1,4 +1,5 @@
-"""Run the complete RackCast data pipeline: every ETL step, then the warehouse build.
+"""Run the complete RackCast data pipeline: every ETL step, the warehouse build
+and the viability model.
 
 New ETL scripts are added to ``STEPS`` in the order they must run. Each step
 exposes a ``run(year, force)`` function.
@@ -40,6 +41,7 @@ from etl import (
 )
 from etl.config import REFERENCE_YEAR, ROOT_DIR
 from etl.utils import get_logger
+from models import viability
 from warehouse import build_warehouse
 
 # The master municipality table must run first: every other step joins to it.
@@ -103,7 +105,8 @@ def run_tests(log_path: Path = LOG_PATH) -> int:
 
 
 def main(year: int = REFERENCE_YEAR, force: bool = False, check: bool = False) -> int:
-    """Run every ETL step in order, rebuild the Data Warehouse and optionally test.
+    """Run every ETL step in order, rebuild the Data Warehouse, score the
+    municipalities and optionally test.
 
     Returns the exit code: 0 when everything passed.
     """
@@ -114,6 +117,8 @@ def main(year: int = REFERENCE_YEAR, force: bool = False, check: bool = False) -
             step(year, force=force)
         logger.info("Step: Data Warehouse build")
         build_warehouse.build()
+        logger.info("Step: Viability model")
+        viability.run()
         logger.info("Pipeline finished")
     except Exception:
         logger.exception("Pipeline failed")

@@ -149,6 +149,47 @@ The view `environmental_profile` brings together each municipality's protected l
 Every fact table `fact_<domain>` is loaded automatically from `data/processed/fact_<domain>.parquet` when that file exists. A new ETL step only has to write its Parquet file with column names that match `warehouse/schema.sql`; a column the schema does not define stops the build with an error.
 
 ## Training the models
+
+### Viability model
+
+The viability model runs at the end of every pipeline run, after the warehouse build, or on its own with:
+
+```bash
+python -m models.viability
+```
+
+It reads one row per municipality from the warehouse views (`models/features.py` defines the 44 indicators, their domain and whether a higher value is better for a data center) and writes:
+
+| Output | Content |
+|---|---|
+| `fact_viability_score` (warehouse and `data/processed/`) | The viability score (0-100) and rank of every municipality, its suitability and market-fit scores and its eight domain scores |
+| `fact_viability_drivers` (warehouse and `data/processed/`) | The SHAP value of every model feature for every municipality |
+| `data/processed/model_features.parquet` and `.csv` | The feature table the model used |
+| `models/artifacts/` | The LightGBM model, its metrics (`viability_metrics.json`), the feature importance and the cross-validated predictions (not versioned) |
+
+The score blends two views of each municipality:
+
+- the **suitability score** (70 %): every indicator is ranked from 0 (worst in Spain) to 100 (best), the indicators are averaged within their domain with fixed weights, and the domains are weighted: energy 25, connectivity 20, water 12, climate 10, land 10, risk 10, socioeconomic 8 and environmental 5. A missing indicator is left out of its domain's average; a domain without any indicator gets the neutral 50;
+- the **market-fit score** (30 %): the percentile of a LightGBM classifier trained on the municipalities that already host a data center (PeeringDB facilities located inside each municipality). It uses territorial indicators only: the two built from PeeringDB (distance to an Internet exchange and data centers within 50 km) stay out of the model so that it cannot recognise the answer. The model is validated with cross-validation grouped by province and compared with two baselines, population and the suitability score alone. Its SHAP values are computed exactly by LightGBM (TreeSHAP).
+
+The step stops with an error if a score is missing or outside 0-100, if fewer than 25 municipalities host a data center, if the cross-validated ROC AUC falls below 0.75, if the SHAP values do not add up to the model output, or if Madrid or Barcelona fall outside the top 5 %.
+
+### Notebooks
+
+The exploratory analysis and the model evaluation are Jupyter notebooks in `notebooks/`, run on the warehouse that the pipeline builds:
+
+| Notebook | Content |
+|---|---|
+| `01_exploratory_analysis.ipynb` | Data quality, distributions, maps, correlations, data center municipalities versus the rest, domain trade-offs |
+| `02_viability_model.ipynb` | Cross-validation against baselines, SHAP explanations, the most viable municipalities |
+
+Open them with `jupyter lab`, or run them from the command line, saving the results inside each notebook:
+
+```bash
+jupyter nbconvert --to notebook --execute --inplace notebooks/01_exploratory_analysis.ipynb
+jupyter nbconvert --to notebook --execute --inplace notebooks/02_viability_model.ipynb
+```
+
 ## Running the application
 ## Deployment
 ## Maintenance
