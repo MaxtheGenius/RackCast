@@ -158,19 +158,21 @@ The viability model runs at the end of every pipeline run, after the warehouse b
 python -m models.viability
 ```
 
-It reads one row per municipality from the warehouse views (`models/features.py` defines the 44 indicators, their domain and whether a higher value is better for a data center) and writes:
+It reads one row per municipality from the warehouse views (`models/features.py` defines the 43 indicators, their domain and whether a higher value is better for a data center) and writes:
 
 | Output | Content |
 |---|---|
 | `fact_viability_score` (warehouse and `data/processed/`) | The viability score (0-100) and rank of every municipality, its suitability and market-fit scores and its eight domain scores |
 | `fact_viability_drivers` (warehouse and `data/processed/`) | The SHAP value of every model feature for every municipality |
 | `data/processed/model_features.parquet` and `.csv` | The feature table the model used |
-| `models/artifacts/` | The LightGBM model, its metrics (`viability_metrics.json`), the feature importance and the cross-validated predictions (not versioned) |
+| `models/artifacts/` | The selected model (`viability_model.txt` for LightGBM, `viability_model.csv` with the coefficients for the logistic regression), its metrics and those of every candidate (`viability_metrics.json`), the feature importance and the cross-validated predictions (not versioned) |
 
 The score blends two views of each municipality:
 
 - the **suitability score** (70 %): every indicator is ranked from 0 (worst in Spain) to 100 (best), the indicators are averaged within their domain with fixed weights, and the domains are weighted: energy 25, connectivity 20, water 12, climate 10, land 10, risk 10, socioeconomic 8 and environmental 5. A missing indicator is left out of its domain's average; a domain without any indicator gets the neutral 50;
-- the **market-fit score** (30 %): the percentile of a LightGBM classifier trained on the municipalities that already host a data center (PeeringDB facilities located inside each municipality). It uses territorial indicators only: the two built from PeeringDB (distance to an Internet exchange and data centers within 50 km) stay out of the model so that it cannot recognise the answer. The model is validated with cross-validation grouped by province and compared with two baselines, population and the suitability score alone. Its SHAP values are computed exactly by LightGBM (TreeSHAP).
+- the **market-fit score** (30 %): the percentile of a classifier trained on the municipalities that already host a data center (PeeringDB facilities located inside each municipality). It uses territorial indicators only: the two built from PeeringDB (distance to an Internet exchange and data centers within 50 km) stay out of the model so that it cannot recognise the answer. Two candidates compete, LightGBM and an L1-penalized (sparse) logistic regression on standardized, log-transformed indicators. Both are validated with cross-validation grouped by province, repeated with five seeds, and the one with the better average precision is kept; both are compared with two baselines, population and the suitability score alone. Their SHAP values are exact: TreeSHAP for LightGBM, the coefficient times the standardized value for the logistic regression.
+
+INE publishes companies by sector only for municipalities over 5,000 inhabitants, so the information and communications companies of the smaller ones are estimated from their total companies and the share of the municipalities between 5,000 and 10,000 inhabitants (zero where even the total is hidden).
 
 The step stops with an error if a score is missing or outside 0-100, if fewer than 25 municipalities host a data center, if the cross-validated ROC AUC falls below 0.75, if the SHAP values do not add up to the model output, or if Madrid or Barcelona fall outside the top 5 %.
 

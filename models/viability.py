@@ -10,18 +10,23 @@ The score combines two complementary views:
    weights in ``models/features.py``, and the eight domain scores with
    ``DOMAIN_WEIGHTS``. An indicator a municipality lacks is left out of its
    domain average; a domain with no indicator at all gets the neutral 50.
-2. **Market fit** (learned). A LightGBM classifier learns what the
-   municipalities that already host a data center (PeeringDB facilities)
-   have in common, from territorial indicators only: the indicators built
-   from PeeringDB itself are left out, so the model cannot simply recognise
-   the answer. Only 34 municipalities host one and the others are not true
-   negatives (a site may be suitable but still unbuilt), so the model ranks
-   rather than classifies. It is validated with cross-validation grouped by
-   province, so every municipality is scored by a model that never saw its
-   province, and compared with two baselines: ranking by population and by
-   the suitability score. The market-fit score is the percentile of the
-   model's probability; its SHAP values (exact TreeSHAP, computed by
-   LightGBM) say which indicators push each municipality up or down.
+2. **Market fit** (learned). A classifier learns what the municipalities
+   that already host a data center (PeeringDB facilities) have in common,
+   from territorial indicators only: the indicators built from PeeringDB
+   itself are left out, so the model cannot simply recognise the answer.
+   Only 34 municipalities host one and the others are not true negatives (a
+   site may be suitable but still unbuilt), so the model ranks rather than
+   classifies. Two candidates compete: LightGBM (gradient-boosted trees) and
+   an L1-penalized (sparse) logistic regression. Both are validated with
+   cross-validation grouped by province, so every municipality is scored by
+   a model that never saw its province, repeated with five seeds; the one
+   with the better average precision (the metric that matters when
+   positives are rare) is kept. Both are compared with two baselines:
+   ranking by population and by the suitability score. The market-fit score
+   is the percentile of the kept model's probability; its exact SHAP values
+   (TreeSHAP for LightGBM, coefficient times standardized value for the
+   logistic regression) say which indicators push each municipality up or
+   down.
 
 ``viability_score = SUITABILITY_WEIGHT × suitability + MARKET_WEIGHT × market fit``.
 
@@ -81,8 +86,11 @@ SUITABILITY_WEIGHT = 0.7
 MARKET_WEIGHT = 0.3
 NEUTRAL_SCORE = 50.0
 
-# LightGBM settings: shallow trees and subsampling, because there are few
-# positive examples; positives weigh more so that the trees split on them.
+# Two candidate models compete for the market-fit score; the one with the
+# better cross-validated average precision is kept.
+#
+# LightGBM: shallow trees and subsampling, because there are few positive
+# examples; positives weigh more so that the trees split on them.
 LIGHTGBM_PARAMS = {
     "objective": "binary",
     "n_estimators": 300,
@@ -98,8 +106,14 @@ LIGHTGBM_PARAMS = {
     "random_state": 42,
     "verbose": -1,
 }
+# Sparse logistic regression: an L1 penalty keeps only the indicators that
+# matter, which suits 34 positive examples better than many free parameters.
+LOGISTIC_C = 0.1
+SKEWNESS_FOR_LOG = 2.0
 CV_FOLDS = 5
-CV_SEED = 42
+# The splits are repeated with several seeds, because with so few positives
+# one split alone gives noisy metrics.
+CV_SEEDS = (1, 2, 3, 4, 5)
 TOP_SHARES = (0.01, 0.05)
 
 RAW_FACILITIES_PATH = RAW_DIR / "peeringdb" / "fac.json"
@@ -188,23 +202,74 @@ def suitability_score(scores: pd.DataFrame) -> pd.Series:
 
 
 # --------------------------------------------------------------------------
-# Market fit (LightGBM)
+# Market fit
 # --------------------------------------------------------------------------
 
 
-def make_model(params: dict | None = None):
+def make_lightgbm(params: dict | None = None):
     from lightgbm import LGBMClassifier
 
     return LGBMClassifier(**(params or LIGHTGBM_PARAMS))
+
+
+class SparseLogisticModel:
+    """L1-penalized logistic regression on standardized indicators.
+
+    Skewed indicators (counts, distances, population) are log-transformed and
+    missing values take the training median; every indicator is then
+    standardized. ``predict(x, pred_contrib=True)`` returns the exact SHAP
+    values of this linear model, the coefficient times the standardized
+    value (whose training mean is zero), plus the intercept as the base value,
+    in the same layout as LightGBM.
+    """
+
+    def __init__(self, c: float = LOGISTIC_C) -> None:
+        self.c = c
+
+    def fit(self, x: pd.DataFrame, y: np.ndarray) -> SparseLogisticModel:
+        from sklearn.linear_model import LogisticRegression
+
+        self.columns = list(x.columns)
+        self.log_columns = [
+            column for column in self.columns if x[column].min() >= 0 and x[column].skew() > SKEWNESS_FOR_LOG
+        ]
+        transformed = self._log(x)
+        self.medians = transformed.median()
+        filled = transformed.fillna(self.medians)
+        self.means = filled.mean()
+        self.scales = filled.std().replace(0, 1).fillna(1)
+        self.model = LogisticRegression(C=self.c, l1_ratio=1.0, solver="liblinear", max_iter=5000)
+        self.model.fit(self._standardize(x), y)
+        return self
+
+    def _log(self, x: pd.DataFrame) -> pd.DataFrame:
+        transformed = x[self.columns].astype(float).copy()
+        transformed[self.log_columns] = np.log1p(transformed[self.log_columns].clip(lower=0))
+        return transformed
+
+    def _standardize(self, x: pd.DataFrame) -> pd.DataFrame:
+        return (self._log(x).fillna(self.medians) - self.means) / self.scales
+
+    def predict_proba(self, x: pd.DataFrame) -> np.ndarray:
+        return self.model.predict_proba(self._standardize(x))
+
+    def predict(self, x: pd.DataFrame, pred_contrib: bool = False) -> np.ndarray:
+        if not pred_contrib:
+            return self.model.predict(self._standardize(x))
+        contributions = self._standardize(x).to_numpy() * self.model.coef_[0]
+        return np.column_stack([contributions, np.full(len(x), self.model.intercept_[0])])
+
+
+MODEL_FACTORIES = {"lightgbm": make_lightgbm, "sparse_logistic": SparseLogisticModel}
 
 
 def cross_validated_probabilities(
     x: pd.DataFrame,
     y: np.ndarray,
     groups: np.ndarray,
-    model_factory=make_model,
+    model_factory=make_lightgbm,
     folds: int = CV_FOLDS,
-    seed: int = CV_SEED,
+    seed: int = CV_SEEDS[0],
 ) -> tuple[np.ndarray, list[dict]]:
     """Out-of-fold probabilities, grouped by province and stratified by label.
 
@@ -260,8 +325,41 @@ def percentile_score(values: pd.Series) -> pd.Series:
 # --------------------------------------------------------------------------
 
 
-def score(features: pd.DataFrame, counts: pd.Series, scored_at: pd.Timestamp | None = None, model_factory=make_model):
+def evaluate_candidates(
+    x: pd.DataFrame, y: np.ndarray, groups: np.ndarray, candidates: dict
+) -> tuple[dict, dict, dict]:
+    """Repeated grouped cross-validation of every candidate model.
+
+    Returns the mean metrics of each candidate over the seeds, and the
+    out-of-fold probabilities and fold records of the first seed.
+    """
+    evaluation, probabilities, folds = {}, {}, {}
+    for name, factory in candidates.items():
+        runs = []
+        for seed in CV_SEEDS:
+            oof, records = cross_validated_probabilities(x, y, groups, model_factory=factory, seed=seed)
+            runs.append(ranking_metrics(y, oof))
+            if seed == CV_SEEDS[0]:
+                probabilities[name], folds[name] = oof, records
+        evaluation[name] = {key: round(float(np.mean([run[key] for run in runs])), 4) for key in runs[0]}
+        evaluation[name]["average_precision_sd"] = round(float(np.std([run["average_precision"] for run in runs])), 4)
+        logger.info(
+            "Candidate %s: cross-validated ROC AUC %.3f, average precision %.3f",
+            name,
+            evaluation[name]["roc_auc"],
+            evaluation[name]["average_precision"],
+        )
+    return evaluation, probabilities, folds
+
+
+def score(
+    features: pd.DataFrame,
+    counts: pd.Series,
+    scored_at: pd.Timestamp | None = None,
+    candidates: dict | None = None,
+):
     """Score every municipality; returns the score table, drivers and a report."""
+    candidates = candidates or MODEL_FACTORIES
     features = features.reset_index(drop=True)
     data_centers = features["municipality_code"].map(counts).fillna(0).astype(int)
     y = (data_centers > 0).to_numpy().astype(int)
@@ -277,8 +375,10 @@ def score(features: pd.DataFrame, counts: pd.Series, scored_at: pd.Timestamp | N
         int(y.sum()),
         len(MODEL_FEATURES),
     )
-    oof, folds = cross_validated_probabilities(x, y, groups, model_factory=model_factory)
-    model = model_factory()
+    evaluation, probabilities, folds = evaluate_candidates(x, y, groups, candidates)
+    selected = max(evaluation, key=lambda name: evaluation[name]["average_precision"])
+    oof = probabilities[selected]
+    model = candidates[selected]()
     model.fit(x, y)
     probability = pd.Series(model.predict_proba(x)[:, 1], index=features.index)
     contributions, base_value = shap_values(model, x)
@@ -332,13 +432,16 @@ def score(features: pd.DataFrame, counts: pd.Series, scored_at: pd.Timestamp | N
         "positive_municipalities": int(y.sum()),
         "data_centers": int(data_centers.sum()),
         "features": MODEL_FEATURES,
+        "selected_model": selected,
         "lightgbm_params": LIGHTGBM_PARAMS,
+        "logistic_c": LOGISTIC_C,
         "domain_weights": DOMAIN_WEIGHTS,
         "blend": {"suitability": SUITABILITY_WEIGHT, "market_fit": MARKET_WEIGHT},
         "cross_validation": {
-            "method": f"StratifiedGroupKFold by province, {CV_FOLDS} folds",
-            "folds": folds,
-            "model": ranking_metrics(y, oof),
+            "method": f"StratifiedGroupKFold by province, {CV_FOLDS} folds, repeated with seeds {list(CV_SEEDS)}",
+            "candidates": evaluation,
+            "model": evaluation[selected],
+            "folds": folds[selected],
             "baseline_population": ranking_metrics(y, features["population"].fillna(0).to_numpy()),
             "baseline_suitability": ranking_metrics(y, suitability.to_numpy()),
         },
@@ -376,8 +479,9 @@ def validate(table: pd.DataFrame, report: dict) -> None:
 
     cv = report["cross_validation"]
     logger.info(
-        "Validation passed: cross-validated ROC AUC %.3f (population %.3f, suitability %.3f), "
+        "Validation passed: selected %s, cross-validated ROC AUC %.3f (population %.3f, suitability %.3f), "
         "average precision %.3f (population %.3f), %.0f %% of data center municipalities in the top 5 %%",
+        report["selected_model"],
         cv["model"]["roc_auc"],
         cv["baseline_population"]["roc_auc"],
         cv["baseline_suitability"]["roc_auc"],
@@ -389,7 +493,21 @@ def validate(table: pd.DataFrame, report: dict) -> None:
 
 def save_artifacts(model, importance: pd.DataFrame, oof: np.ndarray, table: pd.DataFrame, report: dict) -> None:
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-    model.booster_.save_model(str(ARTIFACTS_DIR / "viability_model.txt"))
+    for stale in ARTIFACTS_DIR.glob("viability_model.*"):
+        stale.unlink()
+    if hasattr(model, "booster_"):
+        model.booster_.save_model(str(ARTIFACTS_DIR / "viability_model.txt"))
+    else:
+        pd.DataFrame(
+            {
+                "feature": model.columns,
+                "coefficient": model.model.coef_[0],
+                "log_transformed": [column in model.log_columns for column in model.columns],
+                "median": model.medians.to_numpy(),
+                "mean": model.means.to_numpy(),
+                "scale": model.scales.to_numpy(),
+            }
+        ).to_csv(ARTIFACTS_DIR / "viability_model.csv", index=False)
     (ARTIFACTS_DIR / "viability_metrics.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     importance.to_csv(ARTIFACTS_DIR / "feature_importance.csv", index=False)
     pd.DataFrame(

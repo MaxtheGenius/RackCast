@@ -127,6 +127,10 @@ ID_COLUMNS = [
     "area_km2",
 ]
 
+# Population band whose ICT share of companies estimates the share of the
+# smaller municipalities, where INE does not publish companies by sector.
+ICT_REFERENCE_POPULATION = (5_000, 10_000)
+
 PROFILES_QUERY = """
 SELECT
     m.municipality_code,
@@ -170,6 +174,7 @@ SELECT
     s.population,
     s.population_change_pct,
     s.higher_education_pct,
+    s.companies,
     s.ict_companies,
     s.companies_per_1000_inhabitants,
     s.net_income_per_person_eur,
@@ -196,9 +201,27 @@ def load_profiles(connection) -> pd.DataFrame:
     return connection.execute(PROFILES_QUERY).df()
 
 
+def estimate_ict_companies(frame: pd.DataFrame) -> pd.Series:
+    """Information and communications companies, estimated where INE hides them.
+
+    INE publishes companies by sector only for municipalities over 5,000
+    inhabitants. Below that, the count is estimated as the municipality's
+    total companies times the ICT share of the municipalities between 5,000
+    and 10,000 inhabitants; where even the total is hidden (very small
+    municipalities), it is taken as zero.
+    """
+    ict = frame["ict_companies"].astype(float)
+    companies = frame["companies"].astype(float)
+    reference = ict.notna() & companies.notna() & frame["population"].between(*ICT_REFERENCE_POPULATION)
+    share = ict[reference].sum() / companies[reference].sum() if reference.any() else 0.0
+    estimate = (companies * share).fillna(0.0)
+    return ict.fillna(estimate)
+
+
 def build_features(profiles: pd.DataFrame) -> pd.DataFrame:
     """Clean types and derive the indicators that combine several columns."""
     frame = profiles.copy()
+    frame["ict_companies"] = estimate_ict_companies(frame)
     frame["population_density_km2"] = frame["population"] / frame["area_km2"].where(frame["area_km2"] > 0)
     # Booleans become 0/1 so that the models and the scores can use them.
     frame["aquifer_overexploited"] = frame["aquifer_overexploited"].astype("Float64").astype(float)

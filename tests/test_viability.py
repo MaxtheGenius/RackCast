@@ -46,6 +46,7 @@ def _profiles(rows: int = 3) -> pd.DataFrame:
     profiles["area_km2"] = [10.0, 0.0, 20.0][:rows]
     profiles["population"] = [1000.0, 50.0, 4000.0][:rows]
     profiles["aquifer_overexploited"] = pd.Series([True, None, False][:rows], dtype=object)
+    profiles["companies"] = [80.0, 2.0, 300.0][:rows]
     return profiles
 
 
@@ -57,6 +58,18 @@ def test_build_features_derives_density_and_converts_booleans() -> None:
     assert table["aquifer_overexploited"].tolist()[0] == 1.0
     assert np.isnan(table["aquifer_overexploited"].tolist()[1])
     assert all(table[name].dtype == float for name in FEATURE_NAMES)
+
+
+def test_hidden_ict_companies_are_estimated_from_total_companies() -> None:
+    frame = pd.DataFrame(
+        {
+            "population": [6000.0, 9000.0, 800.0, 150.0, 50000.0],
+            "companies": [400.0, 600.0, 50.0, np.nan, 4000.0],
+            "ict_companies": [8.0, 12.0, np.nan, np.nan, 160.0],
+        }
+    )
+    # Reference share: (8 + 12) / (400 + 600) = 2 %; the large town is not in the band.
+    assert feature_table.estimate_ict_companies(frame).tolist() == [8.0, 12.0, 1.0, 0.0, 160.0]
 
 
 def test_missing_summary_sorts_by_missing_share() -> None:
@@ -194,7 +207,7 @@ def test_ranking_metrics() -> None:
 def test_score_builds_the_tables_and_report() -> None:
     frame, counts = _synthetic()
     table, drivers, importance, oof, _, report = viability.score(
-        frame, counts, scored_at=pd.Timestamp("2026-12-09 16:00"), model_factory=LinearStub
+        frame, counts, scored_at=pd.Timestamp("2026-12-09 16:00"), candidates={"stub": LinearStub}
     )
     assert len(table) == len(frame)
     assert table["viability_score"].between(0, 100).all()
@@ -211,6 +224,7 @@ def test_score_builds_the_tables_and_report() -> None:
 
     assert report["shap_additivity_max_error"] < 1e-6
     assert report["cross_validation"]["model"]["roc_auc"] > 0.9
+    assert report["selected_model"] == "stub"
     assert set(report["domain_importance_pct"]) <= set(DOMAINS)
     assert importance["mean_abs_shap"].is_monotonic_decreasing
     assert len(oof) == len(frame)
@@ -220,16 +234,49 @@ def test_score_builds_the_tables_and_report() -> None:
 
 def test_validate_rejects_a_weak_model() -> None:
     frame, counts = _synthetic()
-    table, _, _, _, _, report = viability.score(frame, counts, model_factory=LinearStub)
+    table, _, _, _, _, report = viability.score(frame, counts, candidates={"stub": LinearStub})
     report["cross_validation"]["model"]["roc_auc"] = 0.6
     with pytest.raises(ValueError, match="ROC AUC"):
         viability.validate(table, report)
+
+
+class NoiseStub(LinearStub):
+    """A model that ignores the indicators."""
+
+    def predict_proba(self, x: pd.DataFrame) -> np.ndarray:
+        noise = np.random.default_rng(len(x)).random(len(x))
+        return np.column_stack([1 - noise, noise])
+
+
+def test_score_keeps_the_candidate_with_the_best_average_precision() -> None:
+    frame, counts = _synthetic()
+    _, _, _, _, model, report = viability.score(frame, counts, candidates={"noise": NoiseStub, "linear": LinearStub})
+    assert report["selected_model"] == "linear"
+    assert isinstance(model, LinearStub) and not isinstance(model, NoiseStub)
+    candidates = report["cross_validation"]["candidates"]
+    assert candidates["linear"]["average_precision"] > candidates["noise"]["average_precision"]
+    assert "average_precision_sd" in candidates["noise"]
+
+
+def test_sparse_logistic_model_explains_its_output_exactly() -> None:
+    frame, counts = _synthetic()
+    x = frame[MODEL_FEATURES]
+    y = frame["municipality_code"].isin(counts.index).to_numpy().astype(int)
+    model = viability.SparseLogisticModel().fit(x, y)
+    assert "population" in model.log_columns  # skewed and positive
+    contributions = model.predict(x, pred_contrib=True)
+    probability = model.predict_proba(x)[:, 1]
+    assert np.allclose(contributions.sum(axis=1), np.log(probability / (1 - probability)))
+    # The L1 penalty drops most of the noise indicators.
+    assert (model.model.coef_[0] == 0).sum() > len(MODEL_FEATURES) / 2
+    assert viability.ranking_metrics(y, probability)["roc_auc"] > 0.9
 
 
 def test_score_with_lightgbm() -> None:
     pytest.importorskip("lightgbm")
     frame, counts = _synthetic(rows=600, seed=1)
     table, _, _, _, _, report = viability.score(frame, counts)
+    assert set(report["cross_validation"]["candidates"]) == {"lightgbm", "sparse_logistic"}
     assert report["shap_additivity_max_error"] < 1e-6
     assert report["cross_validation"]["model"]["roc_auc"] > 0.8
     assert table["market_probability"].between(0, 1).all()
