@@ -32,6 +32,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 import numpy as np
@@ -92,7 +93,11 @@ def extract(year: int = REFERENCE_YEAR, force: bool = False) -> int:
 
 
 def _read(path: Path) -> pd.DataFrame:
-    frame = pd.read_excel(path, dtype={CODE_COLUMN: str})
+    # The Catastro's files have a size that is not a whole number of OLE2
+    # sectors. xlrd reads them correctly but prints a warning for each file
+    # to the console, so its messages are discarded.
+    with open(os.devnull, "w", encoding="utf-8") as discard:
+        frame = pd.read_excel(path, dtype={CODE_COLUMN: str}, engine="xlrd", engine_kwargs={"logfile": discard})
     frame[CODE_COLUMN] = frame[CODE_COLUMN].astype(str).str.strip().str.zfill(5)
     return frame[frame[CODE_COLUMN].str.fullmatch(r"\d{5}")]
 

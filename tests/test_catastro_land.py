@@ -58,7 +58,7 @@ def test_land_indicators() -> None:
 def test_transform_reads_files_and_drops_unknown_codes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     tables = {"parcelas_2026.xls": _plots(), "urbana_2026.xls": _urban()}
     # The real files are Excel 97-2003 workbooks; the reader is replaced to keep the test self-contained.
-    monkeypatch.setattr(catastro.pd, "read_excel", lambda path, dtype=None: tables[Path(path).name].copy())
+    monkeypatch.setattr(catastro.pd, "read_excel", lambda path, **options: tables[Path(path).name].copy())
     monkeypatch.setattr(catastro, "MIN_MUNICIPALITIES", 1)
     master = pd.DataFrame({"municipality_code": ["28079", "01001"]})  # 02003 is not in this master
 
