@@ -136,18 +136,28 @@ def haversine_km(
     return 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
 
 
+def _unit_vectors(latitudes: np.ndarray, longitudes: np.ndarray) -> np.ndarray:
+    """Points on the unit sphere, as an (n, 3) array."""
+    lat, lon = np.radians(latitudes), np.radians(longitudes)
+    return np.column_stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+
+
 def nearest_distance_km(
     origin_latitudes: np.ndarray,
     origin_longitudes: np.ndarray,
     target_latitudes: np.ndarray,
     target_longitudes: np.ndarray,
-    chunk_size: int = 512,
+    max_cells: int = 20_000_000,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Distance from each origin to its nearest target, and that target's index.
 
     Used by the ETL steps that measure the distance from every municipality
-    to the nearest substation, reservoir, airport, port and so on. Origins
-    are processed in chunks to keep memory use low.
+    to the nearest substation, reservoir, airport, port and so on. The
+    nearest target is the one with the largest dot product between unit
+    vectors (the smallest angle), which a matrix product finds quickly even
+    for hundreds of thousands of targets; the distance to it is then the
+    haversine distance. Origins are processed in chunks of at most
+    ``max_cells`` origin-target pairs to keep memory use low.
     """
     origin_latitudes = np.asarray(origin_latitudes, dtype=float)
     origin_longitudes = np.asarray(origin_longitudes, dtype=float)
@@ -156,19 +166,14 @@ def nearest_distance_km(
     if target_latitudes.size == 0:
         raise ValueError("No target points to measure distances to.")
 
-    distances = np.empty(origin_latitudes.size)
+    origins = _unit_vectors(origin_latitudes, origin_longitudes)
+    targets = _unit_vectors(target_latitudes, target_longitudes).T
     nearest = np.empty(origin_latitudes.size, dtype=int)
+    chunk_size = max(1, max_cells // target_latitudes.size)
     for start in range(0, origin_latitudes.size, chunk_size):
-        stop = start + chunk_size
-        matrix = haversine_km(
-            origin_latitudes[start:stop, None],
-            origin_longitudes[start:stop, None],
-            target_latitudes[None, :],
-            target_longitudes[None, :],
-        )
-        nearest[start:stop] = matrix.argmin(axis=1)
-        distances[start:stop] = matrix.min(axis=1)
-    return distances, nearest
+        nearest[start : start + chunk_size] = (origins[start : start + chunk_size] @ targets).argmax(axis=1)
+    distances = haversine_km(origin_latitudes, origin_longitudes, target_latitudes[nearest], target_longitudes[nearest])
+    return np.asarray(distances, dtype=float).reshape(origin_latitudes.shape), nearest
 
 
 def inverse_distance_weighting(
@@ -218,15 +223,26 @@ def inverse_distance_weighting(
     return estimates
 
 
-def _points_in_ring(longitudes: np.ndarray, latitudes: np.ndarray, ring: np.ndarray) -> np.ndarray:
-    """Even-odd test: which points fall inside one closed ring (ray casting)."""
-    x0, y0 = ring[:-1, 0], ring[:-1, 1]
-    x1, y1 = ring[1:, 0], ring[1:, 1]
+def _points_in_ring(
+    longitudes: np.ndarray, latitudes: np.ndarray, ring: np.ndarray, max_cells: int = 4_000_000
+) -> np.ndarray:
+    """Even-odd test: which points fall inside one closed ring (ray casting).
+
+    Edges are processed in chunks of at most ``max_cells`` point-edge pairs,
+    so long rings (protected areas, coastlines) do not exhaust memory.
+    """
     px, py = longitudes[:, None], latitudes[:, None]
-    crosses = (y0 > py) != (y1 > py)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        x_at_y = x0 + (py - y0) * (x1 - x0) / (y1 - y0)
-    return (crosses & (px < x_at_y)).sum(axis=1) % 2 == 1
+    crossings = np.zeros(longitudes.size, dtype=int)
+    chunk = max(1, max_cells // max(1, longitudes.size))
+    for start in range(0, len(ring) - 1, chunk):
+        edges = ring[start : start + chunk + 1]
+        x0, y0 = edges[:-1, 0], edges[:-1, 1]
+        x1, y1 = edges[1:, 0], edges[1:, 1]
+        crosses = (y0 > py) != (y1 > py)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            x_at_y = x0 + (py - y0) * (x1 - x0) / (y1 - y0)
+        crossings += (crosses & (px < x_at_y)).sum(axis=1)
+    return crossings % 2 == 1
 
 
 def features_containing_points(
@@ -284,3 +300,156 @@ def locate_points(
     Points outside every feature (abroad or at sea) get ``None``.
     """
     return [ids[0] if ids else None for ids in features_containing_points(latitudes, longitudes, features)]
+
+
+class PreparedPolygons:
+    """Polygon features split into parts, with bounding boxes, for fast tests.
+
+    Each Polygon, and each part of a MultiPolygon, becomes one part with its
+    own rings (exterior and holes) and bounding box, so a test only looks at
+    the parts near the points. ``owners[i]`` is the position of the feature
+    that part ``i`` comes from.
+    """
+
+    def __init__(self, features: list[dict[str, Any]]) -> None:
+        self.ids: list[str] = []
+        self.properties: list[dict[str, Any]] = []
+        self.rings: list[list[np.ndarray]] = []
+        owners: list[int] = []
+        boxes: list[tuple[float, float, float, float]] = []
+        for feature in features:
+            geometry = feature.get("geometry")
+            if not geometry or geometry.get("type") not in ("Polygon", "MultiPolygon"):
+                continue
+            position = len(self.ids)
+            self.ids.append(str(feature.get("id")))
+            self.properties.append(feature.get("properties") or {})
+            polygons = geometry["coordinates"]
+            if geometry["type"] == "Polygon":
+                polygons = [polygons]
+            for polygon in polygons:
+                rings = [np.asarray(ring, dtype=float)[:, :2] for ring in polygon if len(ring) >= 4]
+                if not rings:
+                    continue
+                exterior = rings[0]
+                self.rings.append(rings)
+                owners.append(position)
+                boxes.append((exterior[:, 0].min(), exterior[:, 1].min(), exterior[:, 0].max(), exterior[:, 1].max()))
+        self.owners = np.asarray(owners, dtype=int)
+        self.boxes = np.asarray(boxes, dtype=float).reshape(-1, 4)
+
+    def __len__(self) -> int:
+        return len(self.ids)
+
+    def parts_of(self, feature: int) -> np.ndarray:
+        return np.flatnonzero(self.owners == feature)
+
+    def parts_overlapping(self, box: tuple[float, float, float, float]) -> np.ndarray:
+        """Parts whose bounding box overlaps ``box`` (min lon, min lat, max lon, max lat)."""
+        west, south, east, north = box
+        b = self.boxes
+        return np.flatnonzero((b[:, 0] <= east) & (b[:, 2] >= west) & (b[:, 1] <= north) & (b[:, 3] >= south))
+
+    def part_contains(self, part: int, longitudes: np.ndarray, latitudes: np.ndarray) -> np.ndarray:
+        """Which points fall inside one part (holes excluded)."""
+        west, south, east, north = self.boxes[part]
+        inside = np.zeros(longitudes.size, dtype=bool)
+        candidates = np.flatnonzero(
+            (longitudes >= west) & (longitudes <= east) & (latitudes >= south) & (latitudes <= north)
+        )
+        if candidates.size:
+            crossings = np.zeros(candidates.size, dtype=int)
+            for ring in self.rings[part]:
+                crossings += _points_in_ring(longitudes[candidates], latitudes[candidates], ring)
+            inside[candidates] = crossings % 2 == 1
+        return inside
+
+    def covering(self, longitudes: np.ndarray, latitudes: np.ndarray) -> np.ndarray:
+        """For each point, the position of a feature that contains it, or -1."""
+        longitudes = np.asarray(longitudes, dtype=float)
+        latitudes = np.asarray(latitudes, dtype=float)
+        result = np.full(longitudes.size, -1, dtype=int)
+        if longitudes.size == 0:
+            return result
+        box = (longitudes.min(), latitudes.min(), longitudes.max(), latitudes.max())
+        for part in self.parts_overlapping(box):
+            open_points = np.flatnonzero(result < 0)
+            if open_points.size == 0:
+                break
+            inside = self.part_contains(part, longitudes[open_points], latitudes[open_points])
+            result[open_points[inside]] = self.owners[part]
+        return result
+
+    def boundary_points(self, spacing: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Points every ``spacing`` degrees along the exterior rings.
+
+        Long straight edges are filled in and dense stretches are thinned
+        out, so any point of an outline is within ``spacing / 2`` of a
+        returned point. Returns latitudes, longitudes and the position of each
+        point's feature, to measure distances to the edge of the polygons.
+        """
+        latitudes: list[np.ndarray] = []
+        longitudes: list[np.ndarray] = []
+        owners: list[np.ndarray] = []
+        for part, rings in enumerate(self.rings):
+            ring = rings[0]
+            steps = np.hypot(*np.diff(ring, axis=0).T)
+            ring = ring[np.concatenate([[True], steps > 0])]
+            along = np.concatenate([[0.0], np.cumsum(steps[steps > 0])])
+            count = max(1, int(np.ceil(along[-1] / spacing)))
+            positions = np.linspace(0.0, along[-1], count, endpoint=False)
+            longitudes.append(np.interp(positions, along, ring[:, 0]))
+            latitudes.append(np.interp(positions, along, ring[:, 1]))
+            owners.append(np.full(count, self.owners[part], dtype=int))
+        if not owners:
+            return np.empty(0), np.empty(0), np.empty(0, dtype=int)
+        return np.concatenate(latitudes), np.concatenate(longitudes), np.concatenate(owners)
+
+
+def covered_share(
+    areas: list[dict[str, Any]],
+    cover: list[dict[str, Any]],
+    points_per_side: int = 24,
+    min_points: int = 50,
+) -> dict[str, tuple[float, int]]:
+    """Share of each area feature covered by the union of the cover features.
+
+    Each area (a municipality) is sampled with a regular grid over its
+    bounding box: the share is the fraction of the grid points inside the
+    area that also fall inside any cover feature (a protected site), so
+    overlapping cover features are counted once. When fewer than
+    ``min_points`` grid points fall inside a small or narrow area, the grid
+    is made finer until enough do.
+
+    Returns ``{area id: (share between 0 and 1, sample points)}``; an area
+    without any sample point inside gets ``nan``.
+    """
+    prepared_areas = PreparedPolygons(areas)
+    prepared_cover = PreparedPolygons(cover)
+    result: dict[str, tuple[float, int]] = {}
+    for position, area_id in enumerate(prepared_areas.ids):
+        parts = prepared_areas.parts_of(position)
+        if parts.size == 0:
+            result[area_id] = (float("nan"), 0)
+            continue
+        boxes = prepared_areas.boxes[parts]
+        west, south = boxes[:, 0].min(), boxes[:, 1].min()
+        east, north = boxes[:, 2].max(), boxes[:, 3].max()
+        side = points_per_side
+        while True:
+            longitudes = west + (np.arange(side) + 0.5) * (east - west) / side
+            latitudes = south + (np.arange(side) + 0.5) * (north - south) / side
+            grid_lon, grid_lat = (values.ravel() for values in np.meshgrid(longitudes, latitudes))
+            inside = np.zeros(grid_lon.size, dtype=bool)
+            for part in parts:
+                inside |= prepared_areas.part_contains(part, grid_lon, grid_lat)
+            if inside.sum() >= min_points or side >= 8 * points_per_side:
+                break
+            side *= 2
+        sample_lon, sample_lat = grid_lon[inside], grid_lat[inside]
+        if sample_lon.size == 0:
+            result[area_id] = (float("nan"), 0)
+            continue
+        covered = prepared_cover.covering(sample_lon, sample_lat) >= 0
+        result[area_id] = (float(covered.mean()), int(sample_lon.size))
+    return result

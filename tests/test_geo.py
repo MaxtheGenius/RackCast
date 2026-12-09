@@ -62,7 +62,7 @@ def test_nearest_distance_picks_closest_target() -> None:
         np.array([-3.0, 2.0]),
         np.array([41.0, 40.0, 30.0]),
         np.array([2.0, -3.0, 0.0]),
-        chunk_size=1,
+        max_cells=1,  # one origin per chunk
     )
     assert list(nearest) == [1, 0]
     np.testing.assert_allclose(distances, [0.0, 0.0], atol=1e-9)

@@ -22,6 +22,7 @@ from pathlib import Path
 from etl import (
     extract_aemet_climate,
     extract_catastro_land,
+    extract_environment,
     extract_gisco_geography,
     extract_grid_substations,
     extract_ign_transport,
@@ -63,6 +64,7 @@ STEPS = [
     ("INE socioeconomic", extract_ine_socioeconomic.run),
     ("INE population structure", extract_ine_population_structure.run),
     ("SEPE unemployment", extract_sepe_unemployment.run),
+    ("Environmental impact", extract_environment.run),
 ]
 
 logger = get_logger("pipeline")

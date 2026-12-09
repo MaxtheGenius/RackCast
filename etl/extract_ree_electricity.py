@@ -139,7 +139,7 @@ def _requests() -> list[dict]:
     return planned
 
 
-def _fetch(session: requests.Session, widget: str, params: dict) -> dict:
+def fetch(session: requests.Session, widget: str, params: dict) -> dict:
     """Call the API, retrying on network errors and temporary refusals."""
     url = API_URL.format(widget=widget)
     for attempt in range(1, HTTP_RETRIES + 3):
@@ -175,7 +175,7 @@ def extract(force: bool = False) -> None:
     session = requests.Session()
     session.headers.update({"Accept": "application/json", "User-Agent": "Mozilla/5.0 (RackCast data pipeline)"})
     for position, item in enumerate(missing, start=1):
-        answer = _fetch(session, item["widget"], item["params"])
+        answer = fetch(session, item["widget"], item["params"])
         item["path"].parent.mkdir(parents=True, exist_ok=True)
         temporary = item["path"].with_name(item["path"].name + ".part")
         temporary.write_text(json.dumps(answer, ensure_ascii=False), encoding="utf-8")

@@ -286,14 +286,41 @@ CREATE TABLE IF NOT EXISTS fact_education (
     higher_education_pct    DOUBLE
 );
 
--- Registered unemployment (SEPE): mean of the 12 monthly figures. Months
--- that SEPE hides as "<5" count as 2.5.
+-- Registered unemployment (SEPE): mean of the monthly figures each file
+-- publishes (11 in 2020). Months that SEPE hides as "<5" count as 2.5.
 CREATE TABLE IF NOT EXISTS fact_unemployment (
     municipality_code       VARCHAR(5) NOT NULL REFERENCES dim_municipality (municipality_code),
     year                    INTEGER    NOT NULL,
     registered_unemployed   DOUBLE,
     months_below_five       INTEGER,  -- months hidden as "<5" and estimated
     PRIMARY KEY (municipality_code, year)
+);
+
+-- Protected land (MITECO): share and area of each municipality inside the
+-- Natura 2000 network and inside protected natural areas, sampled on a grid,
+-- and the distance from its centroid to the nearest Natura 2000 site.
+CREATE TABLE IF NOT EXISTS fact_environment (
+    municipality_code           VARCHAR(5) PRIMARY KEY REFERENCES dim_municipality (municipality_code),
+    natura2000_share_pct        DOUBLE,
+    natura2000_area_km2         DOUBLE,
+    nearest_natura2000_km       DOUBLE,   -- 0 when the centroid lies inside a site
+    nearest_natura2000_name     VARCHAR,
+    protected_area_share_pct    DOUBLE,
+    protected_area_km2          DOUBLE
+);
+
+-- Carbon footprint of electricity generation per region and year (REE).
+-- Emissions apply each technology's national emission factor to the
+-- region's generation; the system intensity is that of the electricity
+-- system the region belongs to (peninsular, Balearic, Canary, Ceuta, Melilla).
+CREATE TABLE IF NOT EXISTS fact_emissions_region (
+    region_code                     VARCHAR(2) NOT NULL REFERENCES dim_region (region_code),
+    year                            INTEGER    NOT NULL,
+    low_carbon_share_pct            DOUBLE,   -- generation without CO2-equivalent emissions
+    co2_emissions_t                 DOUBLE,
+    co2_intensity_t_per_mwh         DOUBLE,
+    system_co2_intensity_t_per_mwh  DOUBLE,
+    PRIMARY KEY (region_code, year)
 );
 
 -- ---------------------------------------------------------------------------
@@ -500,3 +527,30 @@ LEFT JOIN latest_unemployment AS u ON u.municipality_code = m.municipality_code
 LEFT JOIN fact_education AS e ON e.municipality_code = m.municipality_code
 LEFT JOIN latest_income AS i ON i.municipality_code = m.municipality_code
 LEFT JOIN latest_companies AS c ON c.municipality_code = m.municipality_code;
+
+-- Environmental constraints and carbon footprint of each municipality:
+-- protected land, the share of urban land, and the carbon intensity of its
+-- region's generation and electricity system in the latest year.
+CREATE OR REPLACE VIEW environmental_profile AS
+WITH latest AS (SELECT MAX(year) AS year FROM fact_emissions_region)
+SELECT
+    m.municipality_code,
+    latest.year                         AS carbon_year,
+    e.natura2000_share_pct,
+    e.natura2000_area_km2,
+    e.nearest_natura2000_km,
+    e.nearest_natura2000_name,
+    e.protected_area_share_pct,
+    e.protected_area_km2,
+    -- Capped at 100: the cadastral and the official areas differ slightly.
+    CASE WHEN m.area_km2 > 0 AND l.urban_land_km2 IS NOT NULL
+        THEN ROUND(LEAST(100.0, 100 * l.urban_land_km2 / m.area_km2), 2) END
+                                        AS urban_land_share_pct,
+    c.low_carbon_share_pct              AS region_low_carbon_share_pct,
+    c.co2_intensity_t_per_mwh           AS region_co2_intensity_t_per_mwh,
+    c.system_co2_intensity_t_per_mwh
+FROM dim_municipality AS m
+CROSS JOIN latest
+LEFT JOIN fact_environment AS e ON e.municipality_code = m.municipality_code
+LEFT JOIN fact_land AS l ON l.municipality_code = m.municipality_code
+LEFT JOIN fact_emissions_region AS c ON c.region_code = m.region_code AND c.year = latest.year;

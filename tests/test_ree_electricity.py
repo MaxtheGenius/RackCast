@@ -140,7 +140,7 @@ def test_fetch_retries_when_ree_is_busy(monkeypatch: pytest.MonkeyPatch) -> None
         def get(self, url: str, params: dict, timeout: int) -> Response:
             return next(answers)
 
-    answer = ree._fetch(Session(), ree.DEMAND_WIDGET, {})
+    answer = ree.fetch(Session(), ree.DEMAND_WIDGET, {})
     assert answer["included"][0]["attributes"]["title"] == "Demanda"
 
 

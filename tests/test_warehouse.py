@@ -29,6 +29,8 @@ FACT_TABLES = {
     "fact_population_structure",
     "fact_education",
     "fact_unemployment",
+    "fact_environment",
+    "fact_emissions_region",
     "fact_viability_score",
     "fact_demand_forecast",
 }
@@ -316,6 +318,52 @@ def test_land_profile_joins_land_and_hazards(tmp_path) -> None:
     )
     assert rows["28079"] == (120, "low")
     assert rows["08019"] == (None, "low")  # no cadastre row: land stays empty
+
+
+def test_environmental_profile_joins_protected_land_and_carbon(tmp_path) -> None:
+    pd.DataFrame(
+        {
+            "municipality_code": ["28079", "08019"],
+            "natura2000_share_pct": [24.5, 0.0],
+            "natura2000_area_km2": [148.0, 0.0],
+            "nearest_natura2000_km": [0.0, 6.2],
+            "nearest_natura2000_name": ["Monte de El Pardo", "Serra de Collserola"],
+            "protected_area_share_pct": [30.0, 0.0],
+            "protected_area_km2": [181.0, 0.0],
+        }
+    ).to_parquet(tmp_path / "fact_environment.parquet", index=False)
+    pd.DataFrame(
+        {
+            "region_code": ["13", "13", "09"],
+            "year": [2024, 2025, 2025],
+            "low_carbon_share_pct": [40.0, 46.4, 78.2],
+            "co2_emissions_t": [250_000.0, 233_000.0, 3_150_000.0],
+            "co2_intensity_t_per_mwh": [0.21, 0.193, 0.084],
+            "system_co2_intensity_t_per_mwh": [0.09, 0.08, 0.08],
+        }
+    ).to_parquet(tmp_path / "fact_emissions_region.parquet", index=False)
+    pd.DataFrame({"municipality_code": ["28079"], "urban_land_km2": [302.4]}).to_parquet(
+        tmp_path / "fact_land.parquet", index=False
+    )
+    municipalities = _sample_municipalities().assign(area_km2=[604.3, 101.3])
+
+    connection = duckdb.connect()
+    build_warehouse.create_schema(connection)
+    build_warehouse.load_dimensions(connection, municipalities)
+    build_warehouse.load_facts(connection, processed_dir=tmp_path)
+
+    rows = {
+        row[0]: row[1:]
+        for row in connection.execute(
+            """
+            SELECT municipality_code, carbon_year, natura2000_share_pct, urban_land_share_pct,
+                   region_co2_intensity_t_per_mwh, system_co2_intensity_t_per_mwh
+            FROM environmental_profile
+            """
+        ).fetchall()
+    }
+    assert rows["28079"] == (2025, 24.5, 50.04, 0.193, 0.08)  # the latest year, not 2024
+    assert rows["08019"] == (2025, 0.0, None, 0.084, 0.08)  # no cadastre row: no urban share
 
 
 def test_socioeconomic_metrics_and_profile(tmp_path) -> None:
