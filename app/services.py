@@ -528,6 +528,8 @@ ASSUMPTION_FIELDS = [
     {"name": "staff_cost_eur", "label": "Cost per employee", "unit": "EUR/year", "min": 0, "max": 500_000, "step": 1000},
     {"name": "investment_eur_per_mw", "label": "Construction cost", "unit": "EUR/MW", "min": 0, "max": 5e7, "step": 1e5},
     {"name": "discount_rate_pct", "label": "Discount rate", "unit": "%", "min": 0, "max": 15, "step": 0.5},
+    {"name": "transit_eur_per_mbps_month", "label": "IP transit price", "unit": "EUR/Mbps/month", "min": 0, "max": 10,
+     "step": 0.05},
     {"name": "electricity_pass_through", "label": "Customers pay the electricity at cost", "control": "switch"},
 ]
 
@@ -598,6 +600,7 @@ def run_simulation(
     ranking = result.head(top)
     return clean({
         "balance": asdict(flows),
+        "design": simulator.design_checks(center, assumptions),
         "feasible": int(result["feasible"].sum()),
         "total": len(result),
         "ranking": [

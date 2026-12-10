@@ -134,6 +134,38 @@ def test_own_generation_reduces_grid_energy_but_not_below_zero() -> None:
     assert huge.own_generation_mwh == huge.energy_mwh
 
 
+def test_tier_sets_the_derived_investment() -> None:
+    costs = {tier: sim.balance(sim.DataCenter(tier=tier)).investment_eur for tier in sim.TIERS}
+    assert costs["I"] < costs["II"] < costs["III"] < costs["IV"]
+    assert costs["III"] == pytest.approx(20 * 9e6)
+    # A given investment is kept whatever the tier.
+    assert sim.balance(sim.DataCenter(tier="IV", initial_investment_eur=1e8)).investment_eur == 1e8
+
+
+def test_traffic_sets_the_network_cost_and_data_volume() -> None:
+    flows = sim.balance(sim.DataCenter(traffic_average_gbps=10, traffic_peak_gbps=40))
+    # Transit on the 40 Gbps peak at 0.30 EUR per Mbps and month.
+    assert flows.network_cost_eur == pytest.approx(40 * 1000 * 0.3 * 12)
+    # 10 Gbps all year is 1.25 GB/s, about 39.4 PB.
+    assert flows.data_transferred_pb == pytest.approx(10 * 1e9 / 8 * 8760 * 3600 / 1e15)
+
+
+def test_design_checks_flag_inconsistent_infrastructure() -> None:
+    checks = {item["key"]: item for item in sim.design_checks(sim.DataCenter())}
+    assert checks["rack_density"]["value"] == pytest.approx(10.0)  # 20 MW on 2,000 racks
+    assert checks["rack_density"]["status"] == "good"
+    assert checks["server_power"]["value"] == pytest.approx(1000.0)
+    assert checks["servers_per_rack"]["status"] == "good"
+    assert "two independent grid feeds" in checks["redundancy"]["note"]
+    assert checks["redundancy"]["value"] == 2 and checks["redundancy"]["status"] == "info"
+    dense = {item["key"]: item for item in sim.design_checks(sim.DataCenter(racks=400, servers=40_000, cooling_type="air"))}
+    assert dense["rack_density"]["status"] == "critical"  # 50 kW per rack with air cooling
+    assert dense["servers_per_rack"]["status"] == "critical"  # 100 servers per rack
+    immersion = {item["key"]: item for item in sim.design_checks(sim.DataCenter(racks=400, cooling_type="immersion"))}
+    assert immersion["rack_density"]["status"] == "good"
+    assert "single grid feed" in {item["key"]: item for item in sim.design_checks(sim.DataCenter(tier="II"))}["redundancy"]["note"]
+
+
 def test_cooling_type_sets_the_water_use() -> None:
     water = {kind: sim.balance(sim.DataCenter(cooling_type=kind)).water_m3 for kind in sim.COOLING_TYPES}
     assert water["immersion"] < water["air"] < water["adiabatic"] < water["evaporative"]
@@ -197,8 +229,8 @@ def test_yearly_outlook_costs_and_emissions() -> None:
     assert outlook["indirect_emissions_t"].iloc[0] == pytest.approx(flows.grid_energy_mwh * 0.1)
     assert outlook["carbon_footprint_t"].iloc[0] == pytest.approx(flows.grid_energy_mwh * 0.5 * 0.1)
     # With pass-through, customers refund the electricity: the cash flow is
-    # rent minus staff and other costs.
-    expected = flows.revenue_eur - flows.staff_cost_eur - flows.other_opex_eur
+    # rent minus staff, network and other costs.
+    expected = flows.revenue_eur - flows.staff_cost_eur - flows.other_opex_eur - flows.network_cost_eur
     assert outlook["cash_flow_eur"].iloc[0] == pytest.approx(expected)
 
 
@@ -258,6 +290,14 @@ def test_grid_check() -> None:
     assert result["grid_capacity_mw"].tolist() == [500, 250, 50, 20, 0, 0]
     assert result["grid_status"].tolist() == ["enough", "enough", "enough", "limited", "insufficient", "insufficient"]
     assert sim.grid_check(300.0, towns)["grid_status"].tolist()[:2] == ["enough", "limited"]
+
+
+def test_grid_check_requires_two_feeds_for_tiers_three_and_four() -> None:
+    towns = pd.DataFrame({"max_voltage_within_25km_kv": [400, 400], "substations_within_25km": [1, 3]})
+    assert sim.grid_check(26.0, towns, "II")["grid_status"].tolist() == ["enough", "enough"]
+    tier_three = sim.grid_check(26.0, towns, "III")
+    assert tier_three["grid_status"].tolist() == ["limited", "enough"]
+    assert tier_three["dual_feed"].tolist() == [False, True]
 
 
 def test_water_and_regulatory_risk() -> None:

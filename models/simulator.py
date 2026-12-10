@@ -178,6 +178,14 @@ class Assumptions:
     - ``local_spending_share``: share of the investment spent in the host
       area during construction (works, local suppliers): the induced
       investment.
+    - ``tier_investment_factor``: construction cost of each Uptime tier
+      relative to Tier III, the level ``investment_eur_per_mw`` refers to
+      (more redundancy costs more). Approximate relative values.
+    - ``max_rack_density_kw``: the highest average power per rack each
+      cooling type usually handles; denser racks need liquid or immersion
+      cooling. Approximate values.
+    - ``transit_eur_per_mbps_month``: price of IP transit, paid on the peak
+      traffic (the committed capacity). Approximate value.
     """
 
     wue_by_cooling: dict = field(
@@ -195,6 +203,11 @@ class Assumptions:
     local_jobs_per_mw: float = 2.74
     local_spending_share: float = 0.20
     discount_rate_pct: float = 7.0
+    tier_investment_factor: dict = field(default_factory=lambda: {"I": 0.65, "II": 0.8, "III": 1.0, "IV": 1.3})
+    max_rack_density_kw: dict = field(
+        default_factory=lambda: {"air": 20.0, "adiabatic": 30.0, "evaporative": 35.0, "immersion": 100.0}
+    )
+    transit_eur_per_mbps_month: float = 0.3
     fiber_route_factor: float = 1.5  # fiber routes are longer than the straight line
     fiber_km_per_ms: float = 200.0  # light in fiber travels about 200 km per millisecond
 
@@ -219,6 +232,8 @@ class Balance:
     investment_eur: float
     other_opex_eur: float
     staff_cost_eur: float
+    network_cost_eur: float
+    data_transferred_pb: float
     revenue_eur: float
 
 
@@ -229,7 +244,9 @@ def balance(center: DataCenter, assumptions: Assumptions = Assumptions()) -> Bal
     annual consumption is given. Own solar and wind generation is consumed
     on site; the rest comes from the grid, and the required renewable share
     of it is covered by PPAs or guarantees of origin. Water is the IT energy
-    × WUE unless litres per day are given.
+    × WUE unless litres per day are given. The derived investment depends on
+    the tier; IP transit is paid on the peak traffic, and the average
+    traffic gives the data transferred in a year.
     """
     center.validate()
     energy = (
@@ -254,7 +271,7 @@ def balance(center: DataCenter, assumptions: Assumptions = Assumptions()) -> Bal
     investment = (
         center.initial_investment_eur
         if center.initial_investment_eur is not None
-        else center.it_power_mw * assumptions.investment_eur_per_mw
+        else center.it_power_mw * assumptions.investment_eur_per_mw * assumptions.tier_investment_factor[center.tier]
     )
     other_opex = (
         center.operating_costs_eur_year
@@ -274,8 +291,66 @@ def balance(center: DataCenter, assumptions: Assumptions = Assumptions()) -> Bal
         investment_eur=investment,
         other_opex_eur=other_opex,
         staff_cost_eur=center.staff * assumptions.staff_cost_eur,
+        network_cost_eur=center.traffic_peak_gbps * 1000 * assumptions.transit_eur_per_mbps_month * 12,
+        # Gbps → bytes per second (÷ 8) × seconds in a year → petabytes.
+        data_transferred_pb=center.traffic_average_gbps * 1e9 / 8 * HOURS_PER_YEAR * 3600 / 1e15,
         revenue_eur=revenue,
     )
+
+
+def design_checks(center: DataCenter, assumptions: Assumptions = Assumptions()) -> list[dict]:
+    """Consistency of the infrastructure inputs, independent of the location.
+
+    Each check has a label, a value, a ``status`` (``good``, ``warning``,
+    ``critical``, or ``info`` for figures that are only reported) and a note: the average power per rack against the limit of
+    the cooling type, the power per server, servers per rack (a 42U rack
+    holds about 42 one-unit servers), racks per technical room, the IT power
+    per square metre, the power redundancy the tier requires, and the
+    storage and computing capacity per MW.
+    """
+    center.validate()
+    it_kw = center.it_power_mw * 1000
+    checks = []
+    if center.racks:
+        density = it_kw / center.racks
+        limit = assumptions.max_rack_density_kw[center.cooling_type]
+        status = "good" if density <= limit else "warning" if density <= 1.5 * limit else "critical"
+        note = (f"within the {limit:g} kW a rack usually handles with {center.cooling_type} cooling"
+                if status == "good" else f"above the {limit:g} kW of {center.cooling_type} cooling: consider immersion")
+        checks.append({"key": "rack_density", "label": "Power per rack", "value": density, "unit": "kW",
+                       "status": status, "note": note})
+    if center.servers:
+        watts = it_kw * 1000 / center.servers
+        status = "good" if 150 <= watts <= 2000 else "warning"
+        note = "a typical server draws 150-2,000 W" if status == "good" else "outside the 150-2,000 W of a typical server"
+        checks.append({"key": "server_power", "label": "Power per server", "value": watts, "unit": "W",
+                       "status": status, "note": note})
+    if center.servers and center.racks:
+        per_rack = center.servers / center.racks
+        status = "good" if per_rack <= 42 else "critical"
+        note = "fits in 42U racks" if status == "good" else "more servers than 42U racks can hold"
+        checks.append({"key": "servers_per_rack", "label": "Servers per rack", "value": per_rack, "unit": "",
+                       "status": status, "note": note})
+    if center.racks and center.technical_rooms:
+        per_room = center.racks / center.technical_rooms
+        checks.append({"key": "racks_per_room", "label": "Racks per technical room", "value": per_room, "unit": "",
+                       "status": "good" if per_room <= 1000 else "warning",
+                       "note": "rooms of a usual size" if per_room <= 1000 else "very large rooms: add technical rooms"})
+    density_m2 = it_kw / center.built_area_m2
+    checks.append({"key": "area_density", "label": "IT power per m² built", "value": density_m2, "unit": "kW/m²",
+                   "status": "good" if density_m2 <= 5 else "warning",
+                   "note": "room for plant and offices" if density_m2 <= 5 else "a very compact building for this power"})
+    redundant = center.tier in ("III", "IV")
+    checks.append({"key": "redundancy", "label": "Power redundancy", "value": 2 if redundant else 1,
+                   "unit": "grid feeds", "status": "info",
+                   "note": (f"Tier {center.tier}: two independent grid feeds required, checked in every municipality"
+                            if redundant else f"Tier {center.tier}: a single grid feed is enough")})
+    checks.append({"key": "storage", "label": "Storage per MW of IT", "value": center.storage_pb / center.it_power_mw,
+                   "unit": "PB/MW", "status": "info", "note": f"{center.storage_pb:g} PB in total"})
+    checks.append({"key": "compute", "label": "Computing efficiency",
+                   "value": center.compute_tflops * 1e3 / (it_kw * 1000), "unit": "GFLOPS/W", "status": "info",
+                   "note": f"{center.compute_tflops:,.0f} TFLOPS on {center.it_power_mw:g} MW of IT"})
+    return checks
 
 
 def operating_years(start_year: int, useful_life_years: int) -> list[int]:
@@ -335,7 +410,10 @@ def yearly_outlook(
     outlook["electricity_cost_high_eur"] = electricity_cost(prices["upper_80"])
     outlook["staff_cost_eur"] = flows.staff_cost_eur
     outlook["other_cost_eur"] = flows.other_opex_eur
-    outlook["operating_cost_eur"] = outlook[["electricity_cost_eur", "staff_cost_eur", "other_cost_eur"]].sum(axis=1)
+    outlook["network_cost_eur"] = flows.network_cost_eur
+    outlook["operating_cost_eur"] = outlook[
+        ["electricity_cost_eur", "staff_cost_eur", "other_cost_eur", "network_cost_eur"]
+    ].sum(axis=1)
     # With pass-through, customers refund the electricity at cost.
     recharge = outlook["electricity_cost_eur"] if assumptions.electricity_pass_through else 0.0
     outlook["revenue_eur"] = flows.revenue_eur + recharge
@@ -431,13 +509,15 @@ def grid_capacity_mw(voltage_kv: pd.Series) -> pd.Series:
     return voltage_kv.map(capacity).astype(float)
 
 
-def grid_check(peak_mw: float, municipalities: pd.DataFrame) -> pd.DataFrame:
+def grid_check(peak_mw: float, municipalities: pd.DataFrame, tier: str = "I") -> pd.DataFrame:
     """Is there enough grid capacity within reach for the peak load?
 
     Uses the highest voltage within 25 km (``max_voltage_within_25km_kv``).
     ``enough`` when one connection at that voltage usually supports the
     peak; ``limited`` when it supports at least half of it (a reinforcement
-    or a second line would be needed); ``insufficient`` otherwise.
+    or a second line would be needed); ``insufficient`` otherwise. Tiers III
+    and IV need two independent feeds: with fewer than two transmission
+    substations within 25 km an ``enough`` grid becomes ``limited``.
     """
     capacity = grid_capacity_mw(municipalities["max_voltage_within_25km_kv"])
     status = np.select(
@@ -445,7 +525,17 @@ def grid_check(peak_mw: float, municipalities: pd.DataFrame) -> pd.DataFrame:
         ["enough", "limited"],
         default="insufficient",
     )
-    return pd.DataFrame({"grid_capacity_mw": capacity, "grid_status": status}, index=municipalities.index)
+    if "substations_within_25km" in municipalities:
+        feeds = pd.to_numeric(municipalities["substations_within_25km"], errors="coerce").fillna(0).to_numpy()
+    else:
+        feeds = np.full(len(municipalities), np.inf)
+    dual_feed = feeds >= 2
+    if tier in ("III", "IV"):
+        status = np.where((status == "enough") & ~dual_feed, "limited", status)
+    return pd.DataFrame(
+        {"grid_capacity_mw": capacity, "grid_status": status, "dual_feed": dual_feed},
+        index=municipalities.index,
+    )
 
 
 def _flag(condition: pd.Series) -> pd.Series:
@@ -720,7 +810,7 @@ def simulate(
     result = towns[["municipality", "province_code", "region_code", "latitude", "longitude", "data_centers",
                     "population"]].copy()
     result = result.join(reweighted_viability(towns, weights, suitability_weight))
-    result = result.join(grid_check(flows.peak_mw, towns))
+    result = result.join(grid_check(flows.peak_mw, towns, center.tier))
     result = result.join(water_risk(flows.water_m3, towns))
     result = result.join(regulatory_risk(towns))
     result = result.join(connectivity_check(center, towns, assumptions))
@@ -732,7 +822,7 @@ def simulate(
     price = extend_forecast(context.price, [start_year])["value"].iloc[0]
     result["first_year_operating_cost_eur"] = (
         flows.grid_energy_mwh * (price + assumptions.access_toll_eur_mwh) * tax
-        + flows.staff_cost_eur + flows.other_opex_eur
+        + flows.staff_cost_eur + flows.other_opex_eur + flows.network_cost_eur
     )
     footprint = {}
     for system in result["electricity_system"].unique():
