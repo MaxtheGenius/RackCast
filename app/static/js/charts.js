@@ -1,0 +1,341 @@
+// Plotly charts in the RackCast style.
+//
+// Rules (from the data visualisation method of the project): one brand color
+// for single series, the two validated categorical colors for pairs, thin
+// marks, a recessive grid, hover read-outs on every mark, and no chart that
+// relies on color alone (series are also named in the card's legend).
+
+import { number } from "./format.js";
+import { currentTheme, onThemeChange, tokens } from "./theme.js";
+
+const registry = new Map();
+let fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
+
+onThemeChange(() => {
+  for (const [element, render] of registry) {
+    if (element.isConnected) render();
+    else registry.delete(element);
+  }
+});
+
+/** Forget every chart of the previous page. */
+export function clearCharts() {
+  for (const element of registry.keys()) {
+    if (window.Plotly) window.Plotly.purge(element);
+  }
+  registry.clear();
+}
+
+const CONFIG = { displayModeBar: false, responsive: true, scrollZoom: false };
+
+/**
+ * Draw with ``build(tokens)`` now and again whenever the theme changes.
+ *
+ * Maps are drawn from scratch when the theme changes: MapLibre cannot swap
+ * a whole style in place reliably, and a fresh map is just as fast.
+ */
+export async function draw(element, build, config = {}, { redrawOnTheme = false, afterRender } = {}) {
+  await fontsReady;
+  const render = () => {
+    const figure = build(tokens());
+    const theme = currentTheme();
+    if (redrawOnTheme && element.dataset.theme && element.dataset.theme !== theme) {
+      window.Plotly.purge(element);
+      delete element.dataset.bound; // purge also removes the event handlers
+    }
+    element.dataset.theme = theme;
+    window.Plotly.react(element, figure.data, figure.layout, { ...CONFIG, ...config });
+    if (afterRender) afterRender(element);
+  };
+  registry.set(element, render);
+  render();
+  return element;
+}
+
+export function rgba(color, alpha) {
+  const value = color.trim();
+  if (value.startsWith("rgba") || value.startsWith("rgb")) {
+    const parts = value.replace(/rgba?\(|\)/g, "").split(",").map((part) => part.trim());
+    return `rgba(${parts[0]}, ${parts[1]}, ${parts[2]}, ${alpha})`;
+  }
+  const hex = value.replace("#", "");
+  const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** Shared layout: transparent, DM Sans, recessive axes. */
+export function baseLayout(t, extra = {}) {
+  const layout = {
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
+    font: { family: t.font, size: 13, color: t.ink2 },
+    margin: { l: 8, r: 12, t: 12, b: 8 },
+    showlegend: false,
+    hoverlabel: {
+      bgcolor: t.surface,
+      bordercolor: t.lineStrong,
+      font: { family: t.font, color: t.ink, size: 13 },
+      align: "left",
+    },
+    xaxis: {
+      showgrid: false,
+      zeroline: false,
+      showline: true,
+      linecolor: t.axis,
+      ticks: "outside",
+      tickcolor: t.axis,
+      ticklen: 4,
+      tickfont: { color: t.ink3, size: 12 },
+      automargin: true,
+      fixedrange: true,
+    },
+    yaxis: {
+      gridcolor: t.grid,
+      zeroline: false,
+      showline: false,
+      tickfont: { color: t.ink3, size: 12 },
+      automargin: true,
+      fixedrange: true,
+    },
+  };
+  for (const [key, value] of Object.entries(extra)) {
+    layout[key] = typeof value === "object" && !Array.isArray(value) && layout[key] ? { ...layout[key], ...value } : value;
+  }
+  return layout;
+}
+
+/**
+ * History as a solid line and the forecast as a dashed median with its 80 %
+ * and 95 % bands. The forecast starts from the last observed value, so the two
+ * lines read as one continuous series.
+ */
+export function fanChart(element, { history, forecast, unit, digits = 1, height = 380, tickformat }) {
+  return draw(element, (t) => {
+    const color = t.primary;
+    const lastX = history.x[history.x.length - 1];
+    const lastY = history.y[history.y.length - 1];
+    const x = [lastX, ...forecast.x];
+    const band = (lower, upper, alpha, name) => ({
+      x: [...x, ...[...x].reverse()],
+      y: [lastY, ...forecast[upper], ...[...forecast[lower]].reverse(), lastY],
+      type: "scatter",
+      mode: "lines",
+      fill: "toself",
+      fillcolor: rgba(color, alpha),
+      line: { width: 0 },
+      hoverinfo: "skip",
+      name,
+    });
+    const format = `,.${digits}f`;
+    return {
+      data: [
+        band("lower_95", "upper_95", 0.12, "95 % interval"),
+        band("lower_80", "upper_80", 0.22, "80 % interval"),
+        {
+          x: history.x, y: history.y, type: "scatter", mode: "lines", name: "Observed",
+          line: { color: t.ink, width: 2 },
+          hovertemplate: `<b>%{y:${format}} ${unit}</b><br>%{x|%Y}<br>Observed<extra></extra>`,
+        },
+        {
+          x, y: [lastY, ...forecast.value], type: "scatter", mode: "lines", name: "Forecast",
+          line: { color, width: 2.5, dash: "dash" },
+          customdata: [[lastY, lastY], ...forecast.value.map((_, i) => [forecast.lower_95[i], forecast.upper_95[i]])],
+          hovertemplate: `<b>%{y:${format}} ${unit}</b><br>%{x|%Y}<br>95 %: %{customdata[0]:${format}}–%{customdata[1]:${format}}<extra>Forecast</extra>`,
+        },
+      ],
+      layout: baseLayout(t, {
+        height,
+        hovermode: "closest",
+        xaxis: { type: "date", tickformat: tickformat || "%Y" },
+        yaxis: { title: { text: unit, font: { size: 12, color: t.ink3 }, standoff: 8 }, tickformat: "," },
+        shapes: [{
+          type: "line", xref: "x", yref: "paper", x0: lastX, x1: lastX, y0: 0, y1: 1,
+          line: { color: t.lineStrong, width: 1, dash: "dot" },
+        }],
+        annotations: [{
+          x: lastX, y: 1, xref: "x", yref: "paper", text: "FORECAST", showarrow: false, xanchor: "left",
+          xshift: 8, yanchor: "top", font: { size: 11, color: t.ink3, family: t.font },
+        }],
+      }),
+    };
+  });
+}
+
+/** Horizontal bars of one series (scores 0-100, for example). */
+export function barChart(element, { labels, values, max = 100, suffix = "", height }) {
+  return draw(element, (t) => ({
+    data: [{
+      type: "bar", orientation: "h", x: values, y: labels,
+      marker: { color: t.primary, cornerradius: 4 },
+      text: values.map((value) => number(value, 0) + suffix), textposition: "outside", cliponaxis: false,
+      textfont: { color: t.ink, size: 13, family: t.font },
+      hovertemplate: `<b>%{x:.1f}${suffix}</b><br>%{y}<extra></extra>`,
+    }],
+    layout: baseLayout(t, {
+      height: height || 64 + labels.length * 38,
+      bargap: 0.42,
+      margin: { l: 8, r: 36, t: 4, b: 8 },
+      xaxis: { range: [0, max * 1.04], showline: false, ticks: "", showgrid: true, gridcolor: t.grid, tickfont: { color: t.ink3, size: 11 } },
+      yaxis: { autorange: "reversed", showgrid: false, ticks: "outside", ticklen: 10, tickcolor: "rgba(0,0,0,0)", tickfont: { color: t.ink2, size: 13 } },
+    }),
+  }));
+}
+
+/** SHAP contributions: right raises the market fit, left lowers it. */
+export function shapChart(element, drivers) {
+  const items = [...drivers].reverse();
+  return draw(element, (t) => ({
+    data: [{
+      type: "bar", orientation: "h",
+      x: items.map((item) => item.shap), y: items.map((item) => item.label),
+      marker: { color: items.map((item) => (item.shap >= 0 ? t.series1 : t.series2)), cornerradius: 4 },
+      customdata: items.map((item) => [item.value]),
+      hovertemplate: "<b>%{x:+.3f}</b> log-odds<br>%{y}<br>Value: %{customdata[0]:,.2f}<extra></extra>",
+    }],
+    layout: baseLayout(t, {
+      height: 64 + items.length * 40,
+      bargap: 0.42,
+      margin: { l: 8, r: 16, t: 4, b: 8 },
+      xaxis: { zeroline: true, zerolinecolor: t.axis, zerolinewidth: 1, showline: false, ticks: "", showgrid: true, gridcolor: t.grid, title: { text: "Effect on the market-fit log-odds", font: { size: 12, color: t.ink3 } } },
+      yaxis: { showgrid: false, ticks: "outside", ticklen: 10, tickcolor: "rgba(0,0,0,0)", tickfont: { color: t.ink2, size: 13 } },
+    }),
+  }));
+}
+
+function extrapolatedShape(t, years, flags) {
+  const held = years.filter((_, i) => flags[i]);
+  if (!held.length) return { shapes: [], annotations: [] };
+  return {
+    shapes: [{
+      type: "rect", xref: "x", yref: "paper", x0: held[0] - 0.5, x1: held[held.length - 1] + 0.5, y0: 0, y1: 1,
+      fillcolor: t.muted, opacity: 0.45, line: { width: 0 }, layer: "below",
+    }],
+    annotations: [{
+      x: held[0] - 0.5, y: 1, xref: "x", yref: "paper", xanchor: "left", yanchor: "top", xshift: 8, showarrow: false,
+      text: "BEYOND THE FORECAST", font: { size: 10.5, color: t.ink3, family: t.font },
+    }],
+  };
+}
+
+/** Yearly operating cost with its 80 % price range, and revenue. */
+export function costChart(element, outlook) {
+  return draw(element, (t) => {
+    const years = outlook.year;
+    const low = years.map((_, i) => (outlook.electricity_cost_low_eur[i] + outlook.staff_cost_eur[i] + outlook.other_cost_eur[i]) / 1e6);
+    const high = years.map((_, i) => (outlook.electricity_cost_high_eur[i] + outlook.staff_cost_eur[i] + outlook.other_cost_eur[i]) / 1e6);
+    const extra = extrapolatedShape(t, years, outlook.extrapolated);
+    return {
+      data: [
+        {
+          x: [...years, ...[...years].reverse()], y: [...high, ...[...low].reverse()], type: "scatter", mode: "lines",
+          fill: "toself", fillcolor: rgba(t.series2, 0.18), line: { width: 0 }, hoverinfo: "skip", name: "80 % price range",
+        },
+        {
+          x: years, y: outlook.operating_cost_eur.map((v) => v / 1e6), type: "scatter", mode: "lines+markers", name: "Operating cost",
+          line: { color: t.series2, width: 2.5 }, marker: { size: 7, color: t.series2 },
+          customdata: years.map((_, i) => [low[i], high[i]]),
+          hovertemplate: "<b>%{y:,.1f} M EUR</b> operating cost<br>80 %: %{customdata[0]:,.1f}–%{customdata[1]:,.1f}<extra>%{x}</extra>",
+        },
+        {
+          x: years, y: outlook.revenue_eur.map((v) => v / 1e6), type: "scatter", mode: "lines+markers", name: "Revenue",
+          line: { color: t.series1, width: 2.5 }, marker: { size: 7, color: t.series1, symbol: "diamond" },
+          hovertemplate: "<b>%{y:,.1f} M EUR</b> revenue<extra>%{x}</extra>",
+        },
+      ],
+      layout: baseLayout(t, {
+        height: 340,
+        hovermode: "x unified",
+        xaxis: { dtick: years.length > 12 ? 4 : 2, tickformat: "d", tickangle: 0 },
+        yaxis: { rangemode: "tozero", title: { text: "Million EUR per year", font: { size: 12, color: t.ink3 }, standoff: 8 } },
+        ...extra,
+      }),
+    };
+  });
+}
+
+/** Yearly carbon footprint (after renewable purchases) and indirect emissions. */
+export function emissionsChart(element, outlook) {
+  return draw(element, (t) => {
+    const years = outlook.year;
+    const extra = extrapolatedShape(t, years, outlook.extrapolated);
+    return {
+      data: [
+        {
+          x: [...years, ...[...years].reverse()],
+          y: [...outlook.carbon_footprint_high_t, ...[...outlook.carbon_footprint_low_t].reverse()],
+          type: "scatter", mode: "lines", fill: "toself", fillcolor: rgba(t.series2, 0.18), line: { width: 0 },
+          hoverinfo: "skip", name: "80 % range",
+        },
+        {
+          x: years, y: outlook.carbon_footprint_t, type: "scatter", mode: "lines+markers", name: "Carbon footprint",
+          line: { color: t.series2, width: 2.5 }, marker: { size: 7, color: t.series2 },
+          hovertemplate: "<b>%{y:,.0f} t CO2-eq</b> carbon footprint<extra>%{x}</extra>",
+        },
+        {
+          x: years, y: outlook.indirect_emissions_t, type: "scatter", mode: "lines+markers", name: "Indirect emissions",
+          line: { color: t.series1, width: 2.5 }, marker: { size: 7, color: t.series1, symbol: "diamond" },
+          hovertemplate: "<b>%{y:,.0f} t CO2-eq</b> indirect emissions<extra>%{x}</extra>",
+        },
+      ],
+      layout: baseLayout(t, {
+        height: 340,
+        hovermode: "x unified",
+        xaxis: { dtick: years.length > 12 ? 4 : 2, tickformat: "d", tickangle: 0 },
+        yaxis: { rangemode: "tozero", tickformat: ",", title: { text: "t CO2-eq per year", font: { size: 12, color: t.ink3 }, standoff: 8 } },
+        ...extra,
+      }),
+    };
+  });
+}
+
+/** Backtest error of every candidate method; the selected one in the brand color. */
+export function accuracyChart(element, accuracy) {
+  const items = [...accuracy].sort((a, b) => b.mape_pct - a.mape_pct);
+  return draw(element, (t) => ({
+    data: [{
+      type: "bar", orientation: "h", x: items.map((item) => item.mape_pct), y: items.map((item) => item.method.replace("_", " ")),
+      marker: { color: items.map((item) => (item.selected ? t.primary : t.muted)), cornerradius: 4 },
+      text: items.map((item) => `${number(item.mape_pct, 2)} %${item.selected ? "  SELECTED" : ""}`),
+      textposition: "outside", cliponaxis: false, textfont: { color: t.ink, size: 12.5, family: t.font },
+      hovertemplate: "<b>%{x:.2f} %</b> MAPE<br>%{y}<extra></extra>",
+    }],
+    layout: baseLayout(t, {
+      height: 60 + items.length * 44,
+      bargap: 0.4,
+      margin: { l: 8, r: 16, t: 4, b: 8 },
+      xaxis: { range: [0, Math.max(...items.map((item) => item.mape_pct)) * 1.65], showline: false, ticks: "", showgrid: true, gridcolor: t.grid, title: { text: "Backtest MAPE (%)", font: { size: 12, color: t.ink3 } } },
+      yaxis: { showgrid: false, tickfont: { color: t.ink2, size: 13 } },
+    }),
+  }));
+}
+
+/** A compact history-and-forecast line for the overview cards. */
+export function sparkline(element, { history, forecast }) {
+  return draw(
+    element,
+    (t) => {
+      const lastX = history.x[history.x.length - 1];
+      const lastY = history.y[history.y.length - 1];
+      const x = [lastX, ...forecast.x];
+      return {
+        data: [
+          {
+            x: [...x, ...[...x].reverse()], y: [lastY, ...forecast.upper_80, ...[...forecast.lower_80].reverse(), lastY],
+            type: "scatter", mode: "lines", fill: "toself", fillcolor: rgba(t.primary, 0.16), line: { width: 0 }, hoverinfo: "skip",
+          },
+          { x: history.x, y: history.y, type: "scatter", mode: "lines", line: { color: t.ink, width: 1.8 }, hoverinfo: "skip" },
+          { x, y: [lastY, ...forecast.value], type: "scatter", mode: "lines", line: { color: t.primary, width: 2.2, dash: "dash" }, hoverinfo: "skip" },
+        ],
+        layout: {
+          ...baseLayout(t),
+          height: 96,
+          margin: { l: 0, r: 0, t: 6, b: 6 },
+          xaxis: { visible: false, fixedrange: true },
+          yaxis: { visible: false, fixedrange: true },
+        },
+      };
+    },
+    { staticPlot: true },
+  );
+}

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>RackCast</title>
+<rect width="1024" height="1024" rx="224" fill="#0B3C49"/>
+<g transform="translate(90.318 129.196) scale(11.96262)">
+  <path d="M44 8H14a4 4 0 0 0-4 4v40a4 4 0 0 0 4 4h30" fill="none" stroke="#EEF1EC" stroke-width="3" stroke-linecap="round"/>
+  <g fill="#EEF1EC">
+    <rect x="16" y="43" width="10" height="5" rx="1.5"/>
+    <rect x="16" y="35" width="14" height="5" rx="1.5"/>
+    <rect x="16" y="27" width="20" height="5" rx="1.5"/>
+  </g>
+  <g fill="#C8F135">
+    <rect x="16" y="18" width="22" height="6" rx="2"/>
+    <rect x="41" y="18" width="5" height="6" rx="1.5"/>
+    <rect x="49" y="18" width="4" height="6" rx="1.5"/>
+    <circle cx="58.5" cy="21" r="3.5"/>
+  </g>
+</g>
+</svg>

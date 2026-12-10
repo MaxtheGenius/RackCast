@@ -35,7 +35,7 @@ Open data sources ──► ETL (Python) ──► Data Lake ──► Data Ware
 | Exploratory data analysis | Jupyter, pandas, matplotlib | `notebooks/` |
 | Machine learning | scikit-learn, LightGBM, SHAP explanations | `models/` |
 | Time series | statsmodels (ETS / SARIMA) with backtesting | `models/` |
-| Simulator and dashboards | Streamlit, Plotly | `app/` |
+| Simulator and dashboards | FastAPI API, HTML, CSS and JavaScript, Plotly.js | `app/` |
 
 ## Repository structure
 
@@ -48,7 +48,7 @@ RackCast/
 ├── etl/                # One script per data source, plus the orchestrator
 ├── notebooks/          # Exploratory analysis, viability model and forecasts
 ├── models/             # Viability model and time series forecasts
-├── app/                # Simulator and dashboards (Streamlit)
+├── app/                # Web application: API (FastAPI) and frontend (static/)
 ├── tests/              # Tests
 └── docs/               # Installation guide, user guide and assets
 ```
@@ -76,10 +76,10 @@ python -m etl.run_pipeline --check
 
 The run is also saved to `logs/pipeline.log`.
 
-Then open the dashboards and the scenario simulator:
+Then start the web application (dashboards and scenario simulator) and open http://127.0.0.1:8000:
 
 ```bash
-python -m streamlit run app/streamlit_app.py
+python -m app
 ```
 
 Full installation and deployment steps are in the [installation guide](docs/installation_guide.md).

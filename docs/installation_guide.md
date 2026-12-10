@@ -242,21 +242,29 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/03_forecasting.ipy
 
 ## Running the application
 
-The application (dashboards and scenario simulator) is a Streamlit app in `app/`. Once the pipeline has built the warehouse, start it from the repository root:
+The application (dashboards and scenario simulator) is a web application in `app/`: a JSON API built with FastAPI (`app/server.py`, on top of `app/services.py` and `models/simulator.py`) and a frontend of plain HTML, CSS and JavaScript (`app/static/`). Once the pipeline has built the warehouse, start it from the repository root:
 
 ```bash
-python -m streamlit run app/streamlit_app.py
+python -m app
 ```
 
-It opens at http://localhost:8501 with four pages: Overview (key figures and the viability map), Municipality (scores, SHAP drivers, profile and demand forecast), Simulator and Forecasts. The theme and brand colors are in `.streamlit/config.toml`.
+and open http://127.0.0.1:8000. Options: `--port 8080` to use another port, and `--host 0.0.0.0` to open it to other computers on the network. Stop it with Ctrl+C.
 
-The maps draw the municipalities on light map tiles downloaded from CARTO. Without Internet access, start the app with plain backgrounds instead:
+It has four pages: Overview (key figures, viability map, the ten most viable municipalities, forecast highlights and the method), Explore (the profile of any municipality: scores, SHAP drivers, indicators, location and electricity forecast), Simulator and Forecasts. The light and dark themes follow the system setting and can be switched from the header; the choice is remembered.
 
-```bash
-RACKCAST_MAP_STYLE=white-bg python -m streamlit run app/streamlit_app.py
-```
+Everything the browser needs is served by the application itself, so it works without Internet access: the DM Sans fonts of the RackCast logo (`app/static/fonts`, SIL Open Font License), the logos and favicon (`app/static/brand`), and the plotly.js bundle that ships with the `plotly` Python package. The maps are drawn from the municipal boundaries of the Data Lake, with no map tiles.
 
-On Windows PowerShell, set the variable first with `$env:RACKCAST_MAP_STYLE = "white-bg"`.
+The API is documented at http://127.0.0.1:8000/api/docs. Its main endpoints:
+
+| Endpoint | Content |
+|---|---|
+| `GET /api/overview` | Key figures, the ten most viable municipalities and the forecast headlines |
+| `GET /api/municipalities` and `GET /api/municipalities/{code}` | Every municipality, and the scores, SHAP drivers, indicators and demand forecast of one |
+| `GET /api/geo/municipalities` | Municipal boundaries for the maps (GeoJSON, Canary Islands in an inset) |
+| `GET /api/simulator/schema` and `POST /api/simulate` | Inputs and defaults of the simulator, and a simulation in every municipality |
+| `GET /api/forecasts` and `GET /api/forecasts/series` | The forecast catalog, and one forecast with its history and backtest |
+
+When the warehouse has not been built, the API answers 503 and the pages show how to build it.
 
 ## Deployment
 ## Maintenance

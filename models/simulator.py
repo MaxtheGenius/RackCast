@@ -20,7 +20,7 @@ simulator answers, for every one of Spain's 8,132 municipalities:
   payroll in the local economy, carbon footprint and indirect emissions.
 
 Everything is computed by pure functions on pandas objects, so the
-Streamlit app only calls them and the tests need no warehouse.
+web application only calls them and the tests need no warehouse.
 ``load_context`` reads what they need from the Data Warehouse once.
 
 Assumptions are collected in ``Assumptions`` with their source or the
