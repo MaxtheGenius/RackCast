@@ -2,7 +2,7 @@
 
 import { get } from "../api.js";
 import { accuracyChart, clearCharts, fanChart } from "../charts.js";
-import { $, $$, escape } from "../dom.js";
+import { $, $$, errorNotice, escape, viewToken } from "../dom.js";
 import { number } from "../format.js";
 
 let root = null;
@@ -45,10 +45,10 @@ function renderControls() {
       ${catalog.variables.map((item) => `<button type="button" role="tab" data-variable="${item.variable}" aria-selected="${item.variable === choice.variable}">${escape(item.label)}</button>`).join("")}
     </div>
     <div class="toolbar">
-      <label class="field" style="min-width:260px"><span class="field-label">Scope</span>
+      <label class="field" style="min-width:16.25rem"><span class="field-label">Scope</span>
         <select class="select" id="fc-scope">${variable.scopes.map((scope) => `<option value="${scope.code}" ${scope.code === choice.scope ? "selected" : ""}>${escape(scope.name)}</option>`).join("")}</select></label>
       <div class="field"><span class="field-label" id="fc-frequency-label">Frequency</span>
-        <div class="segmented" role="group" aria-labelledby="fc-frequency-label" style="min-width:220px">
+        <div class="segmented" role="group" aria-labelledby="fc-frequency-label" style="min-width:13.75rem">
           ${["year", "month"].map((frequency) => `<button type="button" data-frequency="${frequency}" aria-pressed="${frequency === choice.frequency}" ${variable.frequencies.includes(frequency) ? "" : "disabled"}>${frequency === "year" ? "Yearly" : "Monthly"}</button>`).join("")}
         </div></div>
     </div>`;
@@ -68,7 +68,19 @@ function renderControls() {
 
 async function renderSeries() {
   const request = { ...choice };
-  const series = await get(`/api/forecasts/series?variable=${request.variable}&scope=${request.scope}&frequency=${request.frequency}`);
+  const body = $("#fc-body", root);
+  body.classList.add("is-updating");
+  body.setAttribute("aria-busy", "true");
+  let series;
+  try {
+    series = await get(`/api/forecasts/series?variable=${request.variable}&scope=${request.scope}&frequency=${request.frequency}`);
+  } catch (error) {
+    body.innerHTML = errorNotice(error);
+    return;
+  } finally {
+    body.classList.remove("is-updating");
+    body.removeAttribute("aria-busy");
+  }
   if (choice.variable !== request.variable || choice.scope !== request.scope || choice.frequency !== request.frequency) return;
   clearCharts();
   const selected = series.accuracy.find((item) => item.selected) || series.accuracy[0];
@@ -115,7 +127,7 @@ async function renderSeries() {
     </div>
     <div class="card">
       <div class="card-head"><div><h2 class="card-title">Forecast values</h2><p class="caption">${escape(series.unit)}; medians of 1,000 simulated paths with their intervals</p></div></div>
-      <div class="table-wrap" style="max-height:${monthly ? "420px" : "none"}"><table class="table table--static">
+      <div class="table-wrap" style="max-height:${monthly ? "26.25rem" : "none"}"><table class="table table--static">
         <thead><tr><th>${monthly ? "Month" : "Year"}</th><th class="right">Forecast</th><th class="right">80 % interval</th><th class="right">95 % interval</th></tr></thead>
         <tbody>${tableRows}</tbody>
       </table></div>
@@ -132,8 +144,11 @@ async function renderSeries() {
 }
 
 export async function render(container, params, query) {
+  const current = viewToken(container);
+  const list = await get("/api/forecasts");
+  if (!current()) return;
   root = container;
-  catalog = await get("/api/forecasts");
+  catalog = list;
   choice = fromQuery(query);
   root.innerHTML = `
     <section class="page-head">
@@ -144,9 +159,9 @@ export async function render(container, params, query) {
       </div>
     </section>
     <section class="page-body">
-      <div class="container stack" style="gap:24px">
-        <div class="stack" id="fc-controls" style="gap:20px"></div>
-        <div class="stack" id="fc-body" style="gap:24px"></div>
+      <div class="container stack" style="gap:1.5rem">
+        <div class="stack" id="fc-controls" style="gap:1.25rem"></div>
+        <div class="stack" id="fc-body" style="gap:1.5rem"></div>
       </div>
     </section>`;
   renderControls();

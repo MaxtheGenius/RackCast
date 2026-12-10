@@ -19,17 +19,24 @@ API (all JSON):
 - ``POST /api/simulate``                 run the simulator
 - ``GET  /api/forecasts``                variables, scopes and frequencies
 - ``GET  /api/forecasts/series``         one forecast with its history and backtest
+
+The interactive documentation is at ``/api/docs``; its Swagger UI files are
+served by the application too (``app/static/vendor/swagger-ui``).
 """
 
 from __future__ import annotations
 
+import logging
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import plotly
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -40,7 +47,30 @@ from models.viability import SUITABILITY_WEIGHT
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 PLOTLY_JS = Path(plotly.__file__).resolve().parent / "package_data" / "plotly.min.js"
 
-app = FastAPI(title="RackCast", version="1.0", docs_url="/api/docs", redoc_url=None)
+SWAGGER_DIR = "/static/vendor/swagger-ui"
+logger = logging.getLogger("rackcast")
+
+
+def warm_up() -> None:
+    """Load the warehouse tables the pages need, so the first visit is fast."""
+    try:
+        services.context()
+        services.geojson_bytes()
+        services.overview()
+        services.features()
+        services.forecast_history()
+    except Exception as error:  # noqa: BLE001 - the pages explain a missing warehouse
+        logger.warning("Warm-up skipped: %s", error)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # In the background: the server answers at once while the caches fill.
+    threading.Thread(target=warm_up, name="rackcast-warm-up", daemon=True).start()
+    yield
+
+
+app = FastAPI(title="RackCast", version="1.0", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
@@ -115,6 +145,18 @@ def forecast_series(variable: str, scope: str = "ES", frequency: str = "year") -
         return services.forecast_series(variable, scope, frequency)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"No forecast for {variable}, {scope}, {frequency}") from None
+
+
+@app.get("/api/docs", include_in_schema=False)
+def api_docs() -> HTMLResponse:
+    # Swagger UI is served by the application itself, so the docs work offline.
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title="RackCast API",
+        swagger_js_url=f"{SWAGGER_DIR}/swagger-ui-bundle.js",
+        swagger_css_url=f"{SWAGGER_DIR}/swagger-ui.css",
+        swagger_favicon_url="/static/brand/favicon.svg",
+    )
 
 
 @app.get("/vendor/plotly.min.js")

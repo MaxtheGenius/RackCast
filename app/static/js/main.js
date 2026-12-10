@@ -34,6 +34,19 @@ function closeMenu() {
   toggle.setAttribute("aria-label", "Open the menu");
 }
 
+// Shown while a page loads its data, with the shape of the page to come.
+const LOADING = `<div class="page-loading" role="status" aria-live="polite">
+  <section class="page-head"><div class="container">
+    <div class="skeleton" style="width:12rem;height:0.9rem"></div>
+    <div class="skeleton" style="width:min(36rem,80%);height:3.2rem"></div>
+    <div class="skeleton" style="width:min(44rem,90%);height:1.1rem"></div>
+  </div></section>
+  <section class="page-body"><div class="container grid grid-3">
+    <div class="skeleton" style="height:9rem"></div><div class="skeleton" style="height:9rem"></div><div class="skeleton" style="height:9rem"></div>
+  </div></section>
+  <span class="visually-hidden">Loading</span>
+</div>`;
+
 async function route() {
   const { page, params, query } = parseHash();
   const id = ++renderId;
@@ -48,7 +61,9 @@ async function route() {
   closeMenu();
   setActive(page);
   current = { name: page };
-  main.innerHTML = "";
+  main.innerHTML = LOADING;
+  main.dataset.view = String(id); // read by viewToken() in the pages
+  main.setAttribute("aria-busy", "true");
   window.scrollTo({ top: 0, behavior: "instant" });
   try {
     await PAGES[page].render(main, params, query);
@@ -59,8 +74,24 @@ async function route() {
     if (id !== renderId) return;
     console.error(error);
     main.innerHTML = errorNotice(error);
+    current = null; // the next address renders the page afresh
+  } finally {
+    if (id === renderId) main.removeAttribute("aria-busy");
   }
 }
+
+// A link to the page already on screen scrolls back to its top instead of doing nothing.
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href^="#/"]');
+  if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const target = link.getAttribute("href");
+  const here = location.hash || "#/";
+  if (target === here || (target === "#/" && here === "#")) {
+    event.preventDefault();
+    closeMenu();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+});
 
 function initMenu() {
   const toggle = $("#menu-toggle");
@@ -71,6 +102,15 @@ function initMenu() {
     toggle.setAttribute("aria-label", open ? "Close the menu" : "Open the menu");
   });
   $$(".nav a").forEach((link) => link.addEventListener("click", closeMenu));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && $("#nav").classList.contains("is-open")) {
+      closeMenu();
+      toggle.focus();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if ($("#nav").classList.contains("is-open") && !event.target.closest("#nav, #menu-toggle")) closeMenu();
+  });
 }
 
 initTheme();

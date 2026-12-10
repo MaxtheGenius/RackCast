@@ -102,6 +102,9 @@ def test_simulate_endpoint(client, synthetic) -> None:
     assert selected["code"] == "24089"
     assert len(selected["outlook"]["year"]) == simulator.DataCenter().useful_life_years
     assert selected["summary"]["electricity_system"] == "PEN"
+    design = {check["key"]: check for check in body["design"]}
+    assert design["rack_density"]["value"] == pytest.approx(10_000 / simulator.DataCenter().racks)
+    assert all(check["status"] in {"good", "warning", "critical", "info"} for check in body["design"])
 
 
 def test_simulate_endpoint_details_the_requested_municipality(client, synthetic) -> None:
@@ -156,6 +159,16 @@ def test_frontend_files_are_served(client) -> None:
     assert client.get("/static/js/main.js").status_code == 200
     assert client.get("/static/fonts/dm-sans-latin-standard-normal.woff2").status_code == 200
     assert client.get("/vendor/plotly.min.js").status_code == 200
+
+
+def test_api_docs_are_served_without_internet(client) -> None:
+    docs = client.get("/api/docs")
+    assert docs.status_code == 200
+    assert "/static/vendor/swagger-ui/swagger-ui-bundle.js" in docs.text
+    assert "cdn.jsdelivr.net" not in docs.text
+    assert client.get("/static/vendor/swagger-ui/swagger-ui-bundle.js").status_code == 200
+    assert client.get("/static/vendor/swagger-ui/swagger-ui.css").status_code == 200
+    assert "/api/simulate" in client.get("/openapi.json").json()["paths"]
 
 
 def test_missing_warehouse_answers_503(client, monkeypatch) -> None:

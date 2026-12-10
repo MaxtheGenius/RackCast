@@ -2,7 +2,7 @@
 
 import { get } from "../api.js";
 import { barChart, clearCharts, fanChart, shapChart } from "../charts.js";
-import { $, errorNotice, escape } from "../dom.js";
+import { $, errorNotice, escape, viewToken } from "../dom.js";
 import { number, ordinal } from "../format.js";
 import { icon } from "../icons.js";
 import { choropleth, municipalityNames } from "../map.js";
@@ -20,6 +20,7 @@ export function attachSearch(container, items, onPick, placeholder = "Search 8,1
     ${icon("search")}
     <input class="input" type="search" placeholder="${escape(placeholder)}" aria-label="Search a municipality" aria-autocomplete="list" aria-controls="suggestions" autocomplete="off">
     <ul class="suggestions" id="suggestions" role="listbox" hidden></ul>
+    <span class="visually-hidden search-status" role="status" aria-live="polite"></span>
   </div>`;
   const box = $(".search", container);
   const input = $("input", container);
@@ -38,8 +39,9 @@ export function attachSearch(container, items, onPick, placeholder = "Search 8,1
       .map((item, i) => `<li role="option" id="option-${item.code}" data-code="${item.code}" aria-selected="${i === active}">
         <strong>${escape(item.name)}</strong><span>${escape(item.province)} &middot; #${item.rank}</span></li>`)
       .join("");
-    list.hidden = !matches.length;
-    box.setAttribute("aria-expanded", String(Boolean(matches.length)));
+    if (!matches.length) list.innerHTML = '<li class="suggestions-empty" role="option" aria-disabled="true">No municipality matches this search</li>';
+    list.hidden = false;
+    box.setAttribute("aria-expanded", "true");
     input.setAttribute("aria-activedescendant", active >= 0 ? `option-${matches[active].code}` : "");
   };
   const pick = (code) => {
@@ -55,11 +57,25 @@ export function attachSearch(container, items, onPick, placeholder = "Search 8,1
       close();
       return;
     }
-    const starts = keyed.filter((item) => item.key.startsWith(query));
-    const contains = keyed.filter((item) => !item.key.startsWith(query) && item.key.includes(query));
-    matches = [...starts, ...contains].slice(0, 8);
+    // Exact names first, then names that start with the query (shorter first),
+    // then names with a word that starts with it, then any other match.
+    const score = (item) => {
+      const name = normalise(item.name);
+      if (name === query) return 0;
+      if (name.startsWith(query)) return 1;
+      if (name.split(/[\s/-]+/).some((word) => word.startsWith(query))) return 2;
+      return item.key.includes(query) ? 3 : 9;
+    };
+    matches = keyed
+      .map((item) => ({ item, rank: score(item) }))
+      .filter((entry) => entry.rank < 9)
+      .sort((a, b) => a.rank - b.rank || (a.rank === 1 ? a.item.name.length - b.item.name.length : 0) || a.item.rank - b.item.rank)
+      .slice(0, 8)
+      .map((entry) => entry.item);
     active = matches.length ? 0 : -1;
     show();
+    const status = $(".search-status", container);
+    if (status) status.textContent = matches.length ? `${matches.length} suggestions` : "No municipality matches this search";
   });
   input.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown" && matches.length) {
@@ -70,7 +86,7 @@ export function attachSearch(container, items, onPick, placeholder = "Search 8,1
       active = (active - 1 + matches.length) % matches.length;
       show();
       event.preventDefault();
-    } else if (event.key === "Enter" && active >= 0) {
+    } else if (event.key === "Enter" && active >= 0 && matches.length) {
       pick(matches[active].code);
       event.preventDefault();
     } else if (event.key === "Escape") {
@@ -78,7 +94,7 @@ export function attachSearch(container, items, onPick, placeholder = "Search 8,1
     }
   });
   list.addEventListener("mousedown", (event) => {
-    const option = event.target.closest("li");
+    const option = event.target.closest("li[data-code]");
     if (option) pick(option.dataset.code);
   });
   input.addEventListener("blur", () => setTimeout(close, 120));
@@ -109,7 +125,7 @@ async function show(code) {
   $("#muni-head", root).innerHTML = `
     <p class="eyebrow">Municipality profile</p>
     <div class="page-head-row">
-      <div class="stack" style="gap:12px">
+      <div class="stack" style="gap:0.75rem">
         <h1 class="h1">${escape(detail.name)}</h1>
         <div class="row"><span class="pill">${ordinal(detail.rank)} of ${number(detail.total)}</span>
           <span class="muted">${escape(detail.province)} &middot; ${escape(detail.region)} &middot; INE ${escape(detail.code)}</span></div>
@@ -138,12 +154,12 @@ async function show(code) {
     <div class="grid grid-2">
       <div class="card">
         <div class="card-head"><div><h2 class="card-title">Score of each domain</h2><p class="caption">0 is the worst municipality in Spain, 100 the best</p></div></div>
-        <div class="chart" id="domain-chart"></div>
+        <div class="chart chart--domains" id="domain-chart"></div>
       </div>
       <div class="card">
         <div class="card-head"><div><h2 class="card-title">What drives its market fit</h2><p class="caption">SHAP contributions of the market-fit model</p></div></div>
         <div class="legend"><span class="legend-swatch"><i style="background:var(--chart-series-1)"></i>Raises it</span><span class="legend-swatch"><i style="background:var(--chart-series-2)"></i>Lowers it</span></div>
-        <div class="chart" id="shap-chart"></div>
+        <div class="chart chart--drivers" id="shap-chart"></div>
       </div>
     </div>
     <div class="split">
@@ -157,7 +173,7 @@ async function show(code) {
         <div class="map map--short" id="locator-map" role="img" aria-label="Location of ${escape(detail.name)}"></div>
       </div>
     </div>
-    <div class="section-head" style="margin:24px 0 0">
+    <div class="section-head" style="margin:1.5rem 0 0">
       <p class="eyebrow">Indicators</p>
       <h2 class="h2">The territory, <em>domain by domain</em></h2>
     </div>
@@ -178,9 +194,14 @@ async function show(code) {
 }
 
 export async function render(container, params) {
-  root = container;
-  index = await get("/api/municipalities");
+  const current = viewToken(container);
+  const list = await get("/api/municipalities");
   await municipalityNames();
+  // Fetch the profile before drawing the page, so it appears whole (no layout jump).
+  await get(`/api/municipalities/${params[0] || list[0].code}`).catch(() => {});
+  if (!current()) return;
+  root = container;
+  index = list;
   root.innerHTML = `
     <section class="page-head">
       <div class="container">
@@ -189,19 +210,31 @@ export async function render(container, params) {
       </div>
     </section>
     <section class="page-body">
-      <div class="container stack" id="muni-body" style="gap:24px"></div>
+      <div class="container stack" id="muni-body" style="gap:1.5rem"></div>
     </section>`;
   attachSearch($("#muni-search", root), index, (code) => {
     location.hash = `#/explore/${code}`;
   });
-  await show(params[0] || index[0].code);
-}
-
-export async function update(params) {
   try {
     await show(params[0] || index[0].code);
   } catch (error) {
+    // Keep the page and its search, so another municipality can be picked.
+    $("#muni-head", root).innerHTML = '<p class="eyebrow">Municipality profile</p><h1 class="h1">Municipality not found</h1>';
     $("#muni-body", root).innerHTML = errorNotice(error);
+  }
+}
+
+export async function update(params) {
+  const body = $("#muni-body", root);
+  body.classList.add("is-updating");
+  body.setAttribute("aria-busy", "true");
+  try {
+    await show(params[0] || index[0].code);
+  } catch (error) {
+    body.innerHTML = errorNotice(error);
+  } finally {
+    body.classList.remove("is-updating");
+    body.removeAttribute("aria-busy");
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }

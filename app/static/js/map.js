@@ -2,7 +2,7 @@
 // the municipalities themselves draw Spain on the card's background).
 
 import { get } from "./api.js";
-import { draw } from "./charts.js";
+import { chartFailed, draw } from "./charts.js";
 import { currentTheme } from "./theme.js";
 
 let boundaries = null;
@@ -63,6 +63,25 @@ function centerOf(geo, code) {
   return { lon: (west + east) / 2, lat: (south + north) / 2 };
 }
 
+// One style object per theme, reused on every draw. Plotly compares the new
+// style with the one it holds as JSON, and MapLibre adds fields to the style it
+// is given: a fresh object would never compare equal, and Plotly would reload
+// the style on every update (which MapLibre reports as "Map error").
+const styles = new Map();
+
+function mapStyle(background) {
+  const key = `${currentTheme()}:${background}`;
+  if (!styles.has(key)) {
+    styles.set(key, {
+      id: `rackcast-${currentTheme()}`,
+      version: 8,
+      sources: {},
+      layers: [{ id: "background", type: "background", paint: { "background-color": background } }],
+    });
+  }
+  return styles.get(key);
+}
+
 function ramp(t) {
   return [[0, t.mapLow], [0.5, t.mapMid], [1, t.mapHigh]];
 }
@@ -85,8 +104,37 @@ function quantile(values, q) {
  * @param {string}   [options.label]    name of the value in the read-out
  * @param {function} [options.onSelect] called with the code of a clicked municipality
  */
+/** Resolve when ``element`` is near the viewport (maps below the fold wait). */
+function whenVisible(element) {
+  if (element.dataset.seen || !("IntersectionObserver" in window)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          element.dataset.seen = "true";
+          resolve();
+        }
+      },
+      { rootMargin: "300px 0px" },
+    );
+    observer.observe(element);
+  });
+}
+
 export async function choropleth(element, { codes, values, muted = [], highlight, label = "Viability", onSelect }) {
-  const [geo, index] = await Promise.all([loadBoundaries(), municipalityNames()]);
+  if (!element.querySelector(".main-svg")) element.classList.add("skeleton");
+  await whenVisible(element);
+  if (!element.isConnected) return null;
+  let geo;
+  let index;
+  try {
+    [geo, index] = await Promise.all([loadBoundaries(), municipalityNames()]);
+  } catch (error) {
+    chartFailed(element, error);
+    return null;
+  }
+  element.classList.remove("skeleton");
   const frame = geo.rackcast?.canary_frame || [];
   const zmin = quantile(values, 0.02);
   const zmax = quantile(values, 0.98);
@@ -151,12 +199,7 @@ export async function choropleth(element, { codes, values, muted = [], highlight
         dragmode: "pan",
         hoverlabel: { bgcolor: t.surface, bordercolor: t.lineStrong, font: { family: t.font, color: t.ink, size: 13 } },
         map: {
-          style: {
-            id: `rackcast-${currentTheme()}`,
-            version: 8,
-            sources: {},
-            layers: [{ id: "background", type: "background", paint: { "background-color": t.surface } }],
-          },
+          style: mapStyle(t.surface),
           center: fit.center,
           zoom: fit.zoom,
         },

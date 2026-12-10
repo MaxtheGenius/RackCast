@@ -69,27 +69,27 @@
 
   --font: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --space-7: 48px;
-  --space-8: 64px;
-  --space-9: 96px;
-  --space-10: 128px;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+  --space-10: 8rem;
 
-  --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
-  --radius-pill: 999px;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
+  --radius-pill: 62.4375rem;
 
-  --container: 1320px;
-  --gutter: clamp(20px, 4vw, 40px);
-  --header-height: 76px;
-  --utility-height: 36px;
+  --container: 82.5rem;
+  --gutter: clamp(1.25rem, 4vw, 2.5rem);
+  --header-height: 4.75rem;
+  --utility-height: 2.25rem;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -125,7 +125,7 @@
   --glow-a: rgba(200, 241, 53, 0.22);
   --glow-b: rgba(77, 163, 226, 0.2);
   --glow-c: rgba(238, 241, 236, 0.06);
-  --shadow: 0 1px 0 rgba(238, 241, 236, 0.04) inset, 0 24px 48px -24px rgba(0, 0, 0, 0.45);
+  --shadow: 0 1px 0 rgba(238, 241, 236, 0.04) inset, 0 1.5rem 3rem -1.5rem rgba(0, 0, 0, 0.45);
   --focus: #c8f135;
   /* Charts (validated against --surface): one brand color for single
      series and two categorical colors for pairs. */
@@ -167,7 +167,7 @@
   --glow-a: rgba(255, 255, 255, 0.55);
   --glow-b: rgba(11, 60, 73, 0.12);
   --glow-c: rgba(255, 255, 255, 0.25);
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 24px 48px -28px rgba(11, 60, 73, 0.35);
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 1.5rem 3rem -1.75rem rgba(11, 60, 73, 0.35);
   --focus: #0b3c49;
   --chart-primary: #0b3c49;
   --chart-series-1: #2468b0;
@@ -190,10 +190,14 @@
   box-sizing: border-box;
 }
 
+/* Sizes are in rem: the whole interface scales with the root size, so large
+   and 4K screens keep the composition of a laptop instead of a small island
+   in the middle (and the reader's own font-size setting is respected). */
 html {
+  font-size: 100%;
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
-  scroll-padding-top: calc(var(--header-height) + 16px);
+  scroll-padding-top: calc(var(--header-height) + 1rem);
 }
 
 body {
@@ -203,7 +207,7 @@ body {
   color: var(--ink);
   font-family: var(--font);
   font-optical-sizing: auto;
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.55;
   font-feature-settings: "ss01" 0;
   -webkit-font-smoothing: antialiased;
@@ -230,8 +234,8 @@ select {
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
+  outline: 0.125rem solid var(--focus);
+  outline-offset: 0.1875rem;
   border-radius: var(--radius-sm);
 }
 
@@ -258,10 +262,10 @@ select {
 
 .skip-link {
   position: absolute;
-  left: 16px;
-  top: -60px;
+  left: 1rem;
+  top: -3.75rem;
   z-index: 100;
-  padding: 10px 16px;
+  padding: 0.625rem 1rem;
   background: var(--accent);
   color: var(--on-accent);
   border-radius: var(--radius-sm);
@@ -269,7 +273,7 @@ select {
 }
 
 .skip-link:focus {
-  top: 12px;
+  top: 0.75rem;
 }
 
 /* -- Layout ---------------------------------------------------------------- */
@@ -299,7 +303,7 @@ select {
 .section-head {
   display: grid;
   gap: var(--space-4);
-  max-width: 760px;
+  max-width: 47.5rem;
   margin-bottom: var(--space-7);
 }
 
@@ -362,10 +366,10 @@ select {
 .eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
   margin: 0;
   color: var(--accent-ink);
-  font-size: 12.5px;
+  font-size: 0.7812rem;
   font-weight: 600;
   letter-spacing: 0.26em;
   text-transform: uppercase;
@@ -374,15 +378,15 @@ select {
 /* The bar echoes the bars of the logo. */
 .eyebrow::before {
   content: "";
-  width: 26px;
-  height: 6px;
-  border-radius: 2px;
+  width: 1.625rem;
+  height: 0.375rem;
+  border-radius: 0.125rem;
   background: currentColor;
 }
 
 .display {
   margin: 0;
-  font-size: clamp(44px, 6.2vw, 88px);
+  font-size: clamp(2.75rem, 6.2vw, 5.5rem);
   font-weight: 700;
   line-height: 0.98;
   letter-spacing: -0.035em;
@@ -399,7 +403,7 @@ select {
 
 .h1 {
   margin: 0;
-  font-size: clamp(38px, 4.6vw, 64px);
+  font-size: clamp(2.375rem, 4.6vw, 4rem);
   font-weight: 700;
   line-height: 1.02;
   letter-spacing: -0.03em;
@@ -408,7 +412,7 @@ select {
 
 .h2 {
   margin: 0;
-  font-size: clamp(30px, 3.4vw, 46px);
+  font-size: clamp(1.875rem, 3.4vw, 2.875rem);
   font-weight: 700;
   line-height: 1.08;
   letter-spacing: -0.025em;
@@ -417,7 +421,7 @@ select {
 
 .h3 {
   margin: 0;
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.01em;
@@ -426,7 +430,7 @@ select {
 .lead {
   margin: 0;
   color: var(--ink-2);
-  font-size: clamp(17px, 1.35vw, 20px);
+  font-size: clamp(1.0625rem, 1.35vw, 1.25rem);
   line-height: 1.6;
   text-wrap: pretty;
 }
@@ -436,18 +440,18 @@ select {
 }
 
 .small {
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .caption {
   margin: 0;
   color: var(--ink-3);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   line-height: 1.55;
 }
 
 .caps {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -463,7 +467,7 @@ select {
   height: var(--utility-height);
   background: var(--petrol-night);
   color: rgba(238, 241, 236, 0.82);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .utility .container {
@@ -489,8 +493,8 @@ select {
   height: var(--header-height);
   background: var(--header-bg);
   border-bottom: 1px solid var(--line);
-  backdrop-filter: saturate(1.4) blur(14px);
-  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  backdrop-filter: saturate(1.4) blur(0.875rem);
+  -webkit-backdrop-filter: saturate(1.4) blur(0.875rem);
   transition: background-color 0.35s var(--ease);
 }
 
@@ -510,15 +514,15 @@ select {
 }
 
 .brand-logo {
-  width: 156px;
-  height: 31px;
+  width: 9.75rem;
+  height: 1.9375rem;
 }
 
 .brand-meta {
   display: grid;
   padding-left: var(--space-4);
   border-left: 1px solid var(--line-strong);
-  font-size: 10.5px;
+  font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: 0.12em;
@@ -534,9 +538,9 @@ select {
 
 .nav a {
   position: relative;
-  padding: 10px 14px;
+  padding: 0.625rem 0.875rem;
   border-radius: var(--radius-sm);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -556,11 +560,11 @@ select {
 .nav a[aria-current="page"]::after {
   content: "";
   position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 2px;
-  height: 3px;
-  border-radius: 2px;
+  left: 0.875rem;
+  right: 0.875rem;
+  bottom: 0.125rem;
+  height: 0.1875rem;
+  border-radius: 0.125rem;
   background: var(--accent-ink);
 }
 
@@ -574,8 +578,8 @@ select {
 .icon-button {
   display: inline-grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 2.625rem;
+  height: 2.625rem;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
@@ -591,8 +595,8 @@ select {
 }
 
 .icon-button svg {
-  width: 20px;
-  height: 20px;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .theme-toggle .icon-sun,
@@ -614,12 +618,12 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 0 24px;
+  gap: 0.625rem;
+  min-height: 3rem;
+  padding: 0 1.5rem;
   border: 1.5px solid transparent;
   border-radius: var(--radius-sm);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1;
@@ -631,13 +635,13 @@ select {
 }
 
 .btn svg {
-  width: 18px;
-  height: 18px;
+  width: 1.125rem;
+  height: 1.125rem;
   transition: transform 0.2s var(--ease);
 }
 
 .btn:hover svg {
-  transform: translateX(3px);
+  transform: translateX(0.1875rem);
 }
 
 .btn-primary {
@@ -647,7 +651,7 @@ select {
 
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 12px 28px -12px var(--accent);
+  box-shadow: 0 0.75rem 1.75rem -0.75rem var(--accent);
 }
 
 .btn-outline {
@@ -662,9 +666,9 @@ select {
 }
 
 .btn-sm {
-  min-height: 40px;
-  padding: 0 16px;
-  font-size: 12.5px;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.7812rem;
 }
 
 .btn-block {
@@ -674,12 +678,12 @@ select {
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
+  gap: 0.375rem;
+  padding: 0.3125rem 0.6875rem;
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 11.5px;
+  font-size: 0.7188rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   line-height: 1.2;
@@ -696,13 +700,13 @@ select {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px 4px 6px;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem 0.25rem 0.375rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--glass);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 0.7812rem;
   font-weight: 600;
   line-height: 1.3;
   white-space: nowrap;
@@ -710,12 +714,12 @@ select {
 
 .chip::before {
   content: "";
-  width: 16px;
-  height: 16px;
+  width: 1rem;
+  height: 1rem;
   border-radius: 50%;
   background-repeat: no-repeat;
   background-position: center;
-  background-size: 10px 10px;
+  background-size: 0.625rem 0.625rem;
 }
 
 .chip--good::before {
@@ -756,8 +760,8 @@ select {
 .card--glass {
   background: var(--glass);
   box-shadow: none;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(0.625rem);
+  -webkit-backdrop-filter: blur(0.625rem);
 }
 
 .card-head {
@@ -768,24 +772,24 @@ select {
 }
 
 .card-head .caption {
-  margin-top: 4px;
+  margin-top: 0.25rem;
 }
 
 .card-head > svg {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 1.375rem;
+  height: 1.375rem;
   color: var(--accent-ink);
   transition: transform 0.25s var(--ease);
 }
 
 a.card:hover .card-head > svg {
-  transform: translateX(3px);
+  transform: translateX(0.1875rem);
 }
 
 .card-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 700;
   letter-spacing: -0.005em;
 }
@@ -795,7 +799,7 @@ a.card {
 }
 
 a.card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-0.1875rem);
   border-color: var(--line-strong);
 }
 
@@ -806,7 +810,7 @@ a.card:hover {
 }
 
 .stat-value {
-  font-size: clamp(36px, 3.6vw, 56px);
+  font-size: clamp(2.25rem, 3.6vw, 3.5rem);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -814,15 +818,15 @@ a.card:hover {
 }
 
 .stat-value small {
-  margin-left: 4px;
-  font-size: 0.42em;
+  margin-left: 0.25rem;
+  font-size: max(0.42em, 0.75rem);
   font-weight: 600;
   letter-spacing: 0;
   color: var(--ink-2);
 }
 
 .stat-label {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -830,7 +834,7 @@ a.card:hover {
 }
 
 .stat-note {
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   color: var(--ink-3);
 }
 
@@ -841,17 +845,17 @@ a.card:hover {
 }
 
 .kpi {
-  gap: 6px;
+  gap: 0.375rem;
   padding: var(--space-5);
 }
 
 .kpi .stat-value {
-  font-size: clamp(26px, 2.3vw, 34px);
+  font-size: clamp(1.625rem, 2.3vw, 2.125rem);
   white-space: nowrap;
 }
 
 .sim-results .kpi .stat-value {
-  font-size: clamp(22px, 1.75vw, 28px);
+  font-size: clamp(1.375rem, 1.75vw, 1.75rem);
 }
 
 .sim-results .kpi .stat-label {
@@ -868,7 +872,7 @@ a.card:hover {
 
 .kpi-strip .stat {
   min-width: 0;
-  padding: 0 18px;
+  padding: 0 1.125rem;
   border-left: 1px solid var(--line);
 }
 
@@ -877,7 +881,7 @@ a.card:hover {
 }
 
 .kpi-strip .stat-value {
-  font-size: clamp(20px, 1.6vw, 25px);
+  font-size: clamp(1.25rem, 1.6vw, 1.5625rem);
   white-space: nowrap;
 }
 
@@ -896,7 +900,7 @@ a.card:hover {
 .hero {
   position: relative;
   z-index: 2;
-  padding: clamp(64px, 9vw, 120px) 0 0;
+  padding: clamp(4rem, 9vw, 7.5rem) 0 0;
   background:
     radial-gradient(55% 70% at 88% 8%, var(--glow-a), transparent 62%),
     radial-gradient(45% 60% at 6% 92%, var(--glow-b), transparent 64%),
@@ -912,7 +916,7 @@ a.card:hover {
   background-image:
     linear-gradient(var(--line) 1px, transparent 1px),
     linear-gradient(90deg, var(--line) 1px, transparent 1px);
-  background-size: 72px 72px;
+  background-size: 4.5rem 4.5rem;
   mask-image: radial-gradient(80% 70% at 70% 30%, #000 10%, transparent 75%);
   -webkit-mask-image: radial-gradient(80% 70% at 70% 30%, #000 10%, transparent 75%);
   opacity: 0.55;
@@ -936,15 +940,15 @@ a.card:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
   margin: 0;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 700;
 }
 
-.hero-meta span {
+.hero-meta i {
   width: 1.5px;
-  height: 18px;
+  height: 1.125rem;
   background: var(--line-strong);
 }
 
@@ -958,17 +962,17 @@ a.card:hover {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--glass);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(0.625rem);
+  -webkit-backdrop-filter: blur(0.625rem);
 }
 
 .hero-box div {
   display: grid;
-  gap: 2px;
+  gap: 0.125rem;
 }
 
 .hero-box strong {
-  font-size: 26px;
+  font-size: 1.625rem;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -976,7 +980,7 @@ a.card:hover {
 }
 
 .hero-box span {
-  font-size: 12.5px;
+  font-size: 0.7812rem;
   color: var(--ink-2);
 }
 
@@ -989,7 +993,7 @@ a.card:hover {
 .hero-visual {
   position: relative;
   justify-self: end;
-  width: min(100%, 520px);
+  width: min(100%, 32.5rem);
   aspect-ratio: 1.08;
 }
 
@@ -1065,12 +1069,12 @@ a.card:hover {
   grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)) auto;
   align-items: end;
   gap: var(--space-4);
-  margin: clamp(56px, 7vw, 96px) 0 calc(-1 * var(--space-8));
+  margin: clamp(3.5rem, 7vw, 6rem) 0 calc(-1 * var(--space-8));
   padding: var(--space-5) var(--space-6);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 1.875rem 3.75rem -1.875rem rgba(0, 0, 0, 0.5);
 }
 
 .configurator-title {
@@ -1079,12 +1083,12 @@ a.card:hover {
 
 .configurator-title strong {
   display: block;
-  font-size: 19px;
+  font-size: 1.1875rem;
   letter-spacing: -0.01em;
 }
 
 .configurator-title span {
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--ink-3);
 }
 
@@ -1107,10 +1111,10 @@ a.card:hover {
 
 .rank-item {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 128px;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 8rem;
   align-items: center;
   gap: var(--space-4);
-  padding: 14px var(--space-2);
+  padding: 0.875rem var(--space-2);
   border-radius: var(--radius-md);
   transition: background-color 0.2s var(--ease);
 }
@@ -1120,7 +1124,7 @@ a.card:hover {
 }
 
 .rank-number {
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--accent-ink);
@@ -1134,29 +1138,29 @@ a.card:hover {
 
 .rank-name strong {
   overflow: hidden;
-  font-size: 16px;
+  font-size: 1rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .rank-name span {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ink-3);
 }
 
 .meter {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 42px;
+  grid-template-columns: minmax(0, 1fr) 2.625rem;
   align-items: center;
-  gap: 10px;
-  font-size: 14px;
+  gap: 0.625rem;
+  font-size: 0.875rem;
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
 .meter-track {
-  height: 6px;
+  height: 0.375rem;
   border-radius: var(--radius-pill);
   background: var(--glass-strong);
   overflow: hidden;
@@ -1178,18 +1182,18 @@ a.card:hover {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
 .table th {
   position: sticky;
   top: 0;
-  padding: 10px var(--space-2);
+  padding: 0.625rem var(--space-2);
   border-bottom: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-align: left;
@@ -1198,7 +1202,7 @@ a.card:hover {
 }
 
 .table td {
-  padding: 12px var(--space-2);
+  padding: 0.75rem var(--space-2);
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
@@ -1222,17 +1226,17 @@ a.card:hover {
 }
 
 .table tbody tr[aria-selected="true"] td:first-child {
-  box-shadow: inset 3px 0 0 var(--accent-ink);
+  box-shadow: inset 0.1875rem 0 0 var(--accent-ink);
 }
 
 .meter--table {
-  min-width: 118px;
+  min-width: 7.375rem;
 }
 
 .table--compact th,
 .table--compact td {
-  padding-left: 6px;
-  padding-right: 6px;
+  padding-left: 0.375rem;
+  padding-right: 0.375rem;
 }
 
 .table--compact th {
@@ -1242,12 +1246,12 @@ a.card:hover {
 }
 
 .table--compact .table-name {
-  min-width: 140px;
+  min-width: 8.75rem;
 }
 
 .table-name {
   display: grid;
-  min-width: 150px;
+  min-width: 9.375rem;
 }
 
 .table-name strong {
@@ -1255,7 +1259,7 @@ a.card:hover {
 }
 
 .table-name span {
-  font-size: 12.5px;
+  font-size: 0.7812rem;
   color: var(--ink-3);
 }
 
@@ -1269,7 +1273,7 @@ a.card:hover {
   justify-content: space-between;
   align-items: baseline;
   gap: var(--space-4);
-  padding: 10px 0;
+  padding: 0.625rem 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1278,39 +1282,39 @@ a.card:hover {
 }
 
 .definition-list dt {
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--ink-2);
 }
 
 .definition-list dd {
   margin: 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* -- Domain cards ---------------------------------------------------------------- */
 
 .domain-card {
   gap: var(--space-3);
-  min-height: 220px;
+  min-height: 13.75rem;
 }
 
 .domain-icon {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 3.25rem;
+  height: 3.25rem;
   border: 1.5px solid var(--line-strong);
   border-radius: var(--radius-md);
   color: var(--accent-ink);
 }
 
 .domain-icon svg {
-  width: 26px;
-  height: 26px;
+  width: 1.625rem;
+  height: 1.625rem;
 }
 
 .domain-card .card-head {
@@ -1320,14 +1324,14 @@ a.card:hover {
 .domain-card p {
   margin: 0;
   color: var(--ink-2);
-  font-size: 14.5px;
+  font-size: 0.9062rem;
 }
 
 /* -- Forms ------------------------------------------------------------------------- */
 
 .field {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 
@@ -1337,32 +1341,33 @@ a.card:hover {
   justify-content: space-between;
   gap: var(--space-2);
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
 .field-label output {
+  white-space: nowrap;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .field-hint {
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .input,
 .select {
   width: 100%;
-  min-height: 46px;
-  padding: 0 14px;
+  min-height: 2.875rem;
+  padding: 0 0.875rem;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   color: var(--ink);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
@@ -1382,16 +1387,16 @@ a.card:hover {
 .select:focus {
   outline: none;
   border-color: var(--accent-ink);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: 0 0 0 0.1875rem var(--accent-soft);
 }
 
 .select {
   appearance: none;
-  padding-right: 40px;
+  padding-right: 2.5rem;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23889a9f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 14px center;
-  background-size: 16px;
+  background-position: right 0.875rem center;
+  background-size: 1rem;
   cursor: pointer;
 }
 
@@ -1400,16 +1405,16 @@ a.card:hover {
 }
 
 .input-unit .input {
-  padding-right: 64px;
+  padding-right: 4rem;
 }
 
 .input-unit span {
   position: absolute;
   top: 50%;
-  right: 14px;
+  right: 0.875rem;
   transform: translateY(-50%);
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   pointer-events: none;
 }
@@ -1417,7 +1422,7 @@ a.card:hover {
 .range {
   --fill: 50%;
   width: 100%;
-  height: 22px;
+  height: 1.375rem;
   margin: 0;
   background: transparent;
   appearance: none;
@@ -1425,23 +1430,23 @@ a.card:hover {
 }
 
 .range::-webkit-slider-runnable-track {
-  height: 6px;
+  height: 0.375rem;
   border-radius: var(--radius-pill);
   background: linear-gradient(90deg, var(--accent-ink) var(--fill), var(--glass-strong) var(--fill));
 }
 
 .range::-moz-range-track {
-  height: 6px;
+  height: 0.375rem;
   border-radius: var(--radius-pill);
   background: linear-gradient(90deg, var(--accent-ink) var(--fill), var(--glass-strong) var(--fill));
 }
 
 .range::-webkit-slider-thumb {
   appearance: none;
-  width: 20px;
-  height: 20px;
-  margin-top: -7px;
-  border: 3px solid var(--surface);
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: -0.4375rem;
+  border: 0.1875rem solid var(--surface);
   border-radius: 50%;
   background: var(--accent-ink);
   box-shadow: 0 0 0 1px var(--accent-ink);
@@ -1449,9 +1454,9 @@ a.card:hover {
 }
 
 .range::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 3px solid var(--surface);
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 0.1875rem solid var(--surface);
   border-radius: 50%;
   background: var(--accent-ink);
   box-shadow: 0 0 0 1px var(--accent-ink);
@@ -1466,13 +1471,13 @@ a.card:hover {
 }
 
 .range:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px var(--accent-soft), 0 0 0 1px var(--accent-ink);
+  box-shadow: 0 0 0 0.25rem var(--accent-soft), 0 0 0 1px var(--accent-ink);
 }
 
 .segmented {
   display: flex;
-  padding: 4px;
-  gap: 4px;
+  padding: 0.25rem;
+  gap: 0.25rem;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
@@ -1480,13 +1485,13 @@ a.card:hover {
 
 .segmented button {
   flex: 1;
-  min-height: 36px;
-  padding: 0 10px;
+  min-height: 2.25rem;
+  padding: 0 0.625rem;
   border: 0;
-  border-radius: 4px;
+  border-radius: 0.25rem;
   background: transparent;
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 700;
   text-transform: capitalize;
   cursor: pointer;
@@ -1509,7 +1514,7 @@ a.card:hover {
   justify-content: space-between;
   gap: var(--space-3);
   color: var(--ink-2);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1517,8 +1522,8 @@ a.card:hover {
 .switch input {
   position: relative;
   flex: none;
-  width: 44px;
-  height: 26px;
+  width: 2.75rem;
+  height: 1.625rem;
   margin: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
@@ -1531,10 +1536,10 @@ a.card:hover {
 .switch input::after {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.125rem;
+  height: 1.125rem;
   border-radius: 50%;
   background: var(--ink-3);
   transition: transform 0.2s var(--ease), background-color 0.2s var(--ease);
@@ -1546,7 +1551,7 @@ a.card:hover {
 }
 
 .switch input:checked::after {
-  transform: translateX(18px);
+  transform: translateX(1.125rem);
   background: var(--on-accent);
 }
 
@@ -1555,7 +1560,7 @@ a.card:hover {
   padding: 0;
   background: none;
   color: var(--accent-ink);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1564,56 +1569,56 @@ a.card:hover {
 
 .optional-toggle:hover {
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 0.1875rem;
 }
 
 /* Search with suggestions. */
 .search {
   position: relative;
-  width: min(100%, 460px);
+  width: min(100%, 28.75rem);
 }
 
 .search svg {
   position: absolute;
   top: 50%;
-  left: 16px;
-  width: 20px;
-  height: 20px;
+  left: 1rem;
+  width: 1.25rem;
+  height: 1.25rem;
   transform: translateY(-50%);
   color: var(--ink-3);
   pointer-events: none;
 }
 
 .search .input {
-  min-height: 52px;
-  padding-left: 46px;
+  min-height: 3.25rem;
+  padding-left: 2.875rem;
   border-radius: var(--radius-pill);
   background: var(--surface);
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .suggestions {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 0.5rem);
   left: 0;
   right: 0;
   z-index: 20;
-  max-height: 360px;
+  max-height: 22.5rem;
   margin: 0;
-  padding: 6px;
+  padding: 0.375rem;
   overflow-y: auto;
   list-style: none;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 1.5rem 3rem -1.25rem rgba(0, 0, 0, 0.45);
 }
 
 .suggestions li {
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 10px 12px;
+  padding: 0.625rem 0.75rem;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -1625,7 +1630,7 @@ a.card:hover {
 
 .suggestions span {
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* -- Page heads ------------------------------------------------------------------------ */
@@ -1633,7 +1638,7 @@ a.card:hover {
 .page-head {
   position: relative;
   overflow: hidden;
-  padding: clamp(48px, 6vw, 80px) 0 clamp(40px, 5vw, 64px);
+  padding: clamp(3rem, 6vw, 5rem) 0 clamp(2.5rem, 5vw, 4rem);
   background:
     radial-gradient(45% 90% at 92% 0%, var(--glow-a), transparent 65%),
     radial-gradient(35% 80% at 0% 100%, var(--glow-b), transparent 65%),
@@ -1656,7 +1661,7 @@ a.card:hover {
 }
 
 .page-head .lead {
-  max-width: 720px;
+  max-width: 45rem;
 }
 
 .page-body {
@@ -1668,27 +1673,53 @@ a.card:hover {
 
 .chart {
   width: 100%;
-  min-height: 300px;
+  min-height: 21.25rem;
 }
 
 .chart--short {
-  min-height: 220px;
+  min-height: 15rem;
+}
+
+.chart--drivers {
+  min-height: 24rem;
 }
 
 .chart--tall {
-  min-height: 420px;
+  min-height: 27.5rem;
+}
+
+.chart--domains {
+  min-height: 23rem;
+}
+
+/* Keep the footer below the fold while a page loads, so it does not jump. */
+main {
+  display: block;
+  min-height: 100vh;
 }
 
 .map {
   width: 100%;
-  height: clamp(420px, 46vw, 620px);
+  height: clamp(26.25rem, 46vw, 38.75rem);
   border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--surface);
 }
 
+.chart-failed {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: inherit;
+  margin: 0;
+  padding: var(--space-5);
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
 .map--short {
-  height: clamp(360px, 36vw, 480px);
+  height: clamp(22.5rem, 36vw, 30rem);
 }
 
 .legend {
@@ -1697,18 +1728,18 @@ a.card:hover {
   align-items: center;
   gap: var(--space-4);
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .legend-ramp {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .legend-ramp i {
-  width: 140px;
-  height: 8px;
+  width: 8.75rem;
+  height: 0.5rem;
   border-radius: var(--radius-pill);
   background: linear-gradient(90deg, var(--map-low), var(--map-mid), var(--map-high));
 }
@@ -1716,21 +1747,21 @@ a.card:hover {
 .legend-swatch {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .legend-swatch i {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 0.25rem;
   background: var(--map-off);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 .legend-swatch--line i {
-  width: 22px;
+  width: 1.375rem;
   height: 0;
-  border-top: 2px solid var(--chart-axis);
+  border-top: 0.125rem solid var(--chart-axis);
   border-radius: 0;
   background: none;
   box-shadow: none;
@@ -1738,7 +1769,7 @@ a.card:hover {
 
 .sparkline {
   width: 100%;
-  height: 96px;
+  height: 6rem;
 }
 
 .forecast-card {
@@ -1746,14 +1777,14 @@ a.card:hover {
 }
 
 .forecast-card .stat-value {
-  font-size: clamp(30px, 2.8vw, 40px);
+  font-size: clamp(1.875rem, 2.8vw, 2.5rem);
 }
 
 .delta {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 13.5px;
+  gap: 0.25rem;
+  font-size: 0.8438rem;
   font-weight: 700;
   color: var(--ink-2);
 }
@@ -1762,17 +1793,17 @@ a.card:hover {
 
 .sim-layout {
   display: grid;
-  grid-template-columns: 384px minmax(0, 1fr);
+  grid-template-columns: 24rem minmax(0, 1fr);
   gap: var(--space-5);
   align-items: start;
 }
 
 .sim-panel {
   position: sticky;
-  top: calc(var(--header-height) + 16px);
+  top: calc(var(--header-height) + 1rem);
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - var(--header-height) - 32px);
+  max-height: calc(100vh - var(--header-height) - 2rem);
   padding: 0;
   overflow: hidden;
 }
@@ -1803,8 +1834,8 @@ a.card:hover {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 18px var(--space-5);
-  font-size: 13px;
+  padding: 1.125rem var(--space-5);
+  font-size: 0.8125rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1822,8 +1853,8 @@ a.card:hover {
 }
 
 .sim-group summary svg {
-  width: 18px;
-  height: 18px;
+  width: 1.125rem;
+  height: 1.125rem;
   color: var(--ink-3);
   transition: transform 0.25s var(--ease);
 }
@@ -1834,22 +1865,22 @@ a.card:hover {
 
 .sim-group-body {
   display: grid;
-  gap: 18px;
-  padding: 4px var(--space-5) var(--space-5);
+  gap: 1.125rem;
+  padding: 0.25rem var(--space-5) var(--space-5);
 }
 
 .sim-status {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   color: var(--ink-3);
-  font-size: 12.5px;
+  font-size: 0.7812rem;
   font-weight: 600;
 }
 
 .sim-status i {
-  width: 8px;
-  height: 8px;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 50%;
   background: var(--status-good);
 }
@@ -1880,17 +1911,17 @@ a.card:hover {
 }
 
 .check-card .stat-value {
-  font-size: 24px;
+  font-size: 1.5rem;
 }
 
 .error-box {
   display: none;
-  padding: 14px var(--space-4);
+  padding: 0.875rem var(--space-4);
   border: 1px solid var(--status-critical);
   border-radius: var(--radius-md);
   background: rgba(220, 60, 61, 0.12);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -1923,13 +1954,13 @@ a.card:hover {
 }
 
 .tabs button {
-  min-height: 42px;
-  padding: 0 18px;
+  min-height: 2.625rem;
+  padding: 0 1.125rem;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink-2);
-  font-size: 13.5px;
+  font-size: 0.8438rem;
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease);
@@ -1981,14 +2012,14 @@ a.card:hover {
 }
 
 .footer-logo {
-  width: 230px;
-  height: 69px;
+  width: 14.375rem;
+  height: 4.3125rem;
 }
 
 .footer h3 {
   margin: 0 0 var(--space-4);
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -1996,12 +2027,12 @@ a.card:hover {
 
 .footer ul {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   margin: 0;
   padding: 0;
   list-style: none;
   color: var(--ink-2);
-  font-size: 14.5px;
+  font-size: 0.9062rem;
 }
 
 .footer a:hover {
@@ -2015,7 +2046,7 @@ a.card:hover {
   gap: var(--space-4);
   padding-top: var(--space-5);
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* -- States ----------------------------------------------------------------------------------- */
@@ -2033,10 +2064,81 @@ a.card:hover {
   }
 }
 
+.design-list {
+  display: grid;
+}
+
+.design-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1.1fr) minmax(8.5rem, max-content) 8.5rem minmax(0, 2fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.design-row .chip {
+  justify-self: start;
+}
+
+.design-row:first-child {
+  border-top: 0;
+}
+
+.design-label {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.design-value {
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.design-note {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 760px) {
+  .design-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem var(--space-3);
+  }
+
+  .design-row .chip {
+    justify-self: start;
+  }
+
+  .design-note {
+    grid-column: 1 / -1;
+  }
+}
+
+.is-updating {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease);
+}
+
+.page-loading .page-head .container {
+  gap: var(--space-4);
+}
+
+.suggestions .suggestions-empty {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.suggestions .suggestions-empty:hover {
+  background: none;
+}
+
 .notice {
   display: grid;
   gap: var(--space-3);
-  max-width: 640px;
+  max-width: 40rem;
   margin: var(--space-9) auto;
   padding: var(--space-6);
   border: 1px solid var(--line-strong);
@@ -2046,15 +2148,15 @@ a.card:hover {
 }
 
 .notice code {
-  padding: 3px 8px;
+  padding: 0.1875rem 0.5rem;
   border-radius: var(--radius-sm);
   background: var(--glass-strong);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .reveal {
   opacity: 0;
-  transform: translateY(18px);
+  transform: translateY(1.125rem);
   transition: opacity 0.7s var(--ease), transform 0.7s var(--ease);
 }
 
@@ -2064,6 +2166,30 @@ a.card:hover {
 }
 
 /* -- Responsive --------------------------------------------------------------------------------- */
+
+@media (min-width: 1800px) {
+  html {
+    font-size: 112.5%;
+  }
+}
+
+@media (min-width: 2400px) {
+  html {
+    font-size: 137.5%;
+  }
+}
+
+@media (min-width: 3000px) {
+  html {
+    font-size: 162.5%;
+  }
+}
+
+@media (min-width: 3600px) {
+  html {
+    font-size: 200%;
+  }
+}
 
 @media (max-width: 1180px) {
   .grid-5 {
@@ -2092,7 +2218,7 @@ a.card:hover {
   }
 
   .sim-layout {
-    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-columns: 21.25rem minmax(0, 1fr);
   }
 
   .sim-results .grid-4 {
@@ -2164,7 +2290,7 @@ a.card:hover {
   }
 
   .nav a {
-    padding: 16px 8px;
+    padding: 1rem 0.5rem;
     border-bottom: 1px solid var(--line);
   }
 
@@ -2173,8 +2299,8 @@ a.card:hover {
     right: auto;
     top: 50%;
     bottom: auto;
-    width: 3px;
-    height: 22px;
+    width: 0.1875rem;
+    height: 1.375rem;
     transform: translateY(-50%);
   }
 
@@ -2194,7 +2320,7 @@ a.card:hover {
 
   .hero-visual {
     justify-self: start;
-    width: min(100%, 420px);
+    width: min(100%, 26.25rem);
   }
 
   .sim-panel {
@@ -2227,7 +2353,7 @@ a.card:hover {
 
 @media (max-width: 640px) {
   :root {
-    --header-height: 68px;
+    --header-height: 4.25rem;
   }
 
   .utility nav a:not(:last-child) {
@@ -2235,8 +2361,8 @@ a.card:hover {
   }
 
   .brand-logo {
-    width: 132px;
-    height: 26px;
+    width: 8.25rem;
+    height: 1.625rem;
   }
 
   .grid-2,
@@ -2275,10 +2401,14 @@ a.card:hover {
   }
 
   .rank-item {
-    grid-template-columns: 36px minmax(0, 1fr) 96px;
+    grid-template-columns: 2.25rem minmax(0, 1fr) 6rem;
   }
 
   .sim-group-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sim-results .grid-4 {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2287,16 +2417,28 @@ a.card:hover {
   }
 
   .segmented button {
-    flex: 1 1 40%;
+    flex: 1 1 auto;
+    min-width: 3rem;
   }
 
   .hero-meta {
     display: grid;
-    gap: 4px;
+    gap: 0.25rem;
   }
 
-  .hero-meta span {
+  .hero-meta i {
     display: none;
+  }
+
+  .eyebrow {
+    letter-spacing: 0.18em;
+  }
+
+  /* Every forecast stays in sight on phones: the tabs wrap instead of scrolling. */
+  .tabs button {
+    min-height: 2.5rem;
+    padding: 0 0.875rem;
+    font-size: 0.8125rem;
   }
 }
 

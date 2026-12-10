@@ -18,7 +18,7 @@ export function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   try {
     localStorage.setItem(KEY, theme);
-  } catch (error) {
+  } catch {
     // Private browsing: the choice lasts for the session only.
   }
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -45,7 +45,7 @@ export function initTheme() {
     let saved = null;
     try {
       saved = localStorage.getItem(KEY);
-    } catch (error) {
+    } catch {
       saved = null;
     }
     if (!saved) setTheme(event.matches ? "light" : "dark");
@@ -62,6 +62,8 @@ export function tokens(element = document.documentElement) {
   const style = getComputedStyle(element);
   const read = (name) => style.getPropertyValue(name).trim();
   return {
+    // Charts scale with the root font size, like the rest of the interface.
+    scale: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1,
     font: read("--font"),
     bg: read("--bg"),
     surface: read("--surface"),

@@ -220,7 +220,9 @@ ranking = sim.simulate(center, context)  # one row per municipality, most suitab
 outlook, summary = sim.municipality_outlook(center, context, ranking.index[0])  # year by year at the best site
 ```
 
-Every assumption it needs beyond the brief's inputs (water use by cooling type, solar and wind yields, network tolls, the electricity tax, construction cost per MW, colocation price, jobs per MW, discount rate) is a field of `sim.Assumptions`, documented with its source and adjustable in the application.
+Every assumption it needs beyond the brief's inputs (water use by cooling type, solar and wind yields, network tolls, the electricity tax, construction cost per MW and its factor for each Uptime tier, colocation price, IP transit price, jobs per MW, discount rate, the highest rack density each cooling type handles) is a field of `sim.Assumptions`, documented with its source and adjustable in the application.
+
+Every input of the brief changes a result. The location-independent ones are checked by `sim.design_checks(center)`: the power per rack against the limit of the cooling type, the power per server, the servers per 42U rack, the racks per technical room, the IT power per square metre of built area, the redundancy of the tier, and the storage and computing capacity per MW. The tier also sets the construction cost and the grid check: Tier III and IV need two independent grid feeds, so a municipality with fewer than two substations within 25 km is rated "limited" for them. The peak traffic sets the IP transit cost, which is part of the operating cost.
 
 ### Notebooks
 
@@ -252,7 +254,7 @@ and open http://127.0.0.1:8000. Options: `--port 8080` to use another port, and 
 
 It has four pages: Overview (key figures, viability map, the ten most viable municipalities, forecast highlights and the method), Explore (the profile of any municipality: scores, SHAP drivers, indicators, location and electricity forecast), Simulator and Forecasts. The light and dark themes follow the system setting and can be switched from the header; the choice is remembered.
 
-Everything the browser needs is served by the application itself, so it works without Internet access: the DM Sans fonts of the RackCast logo (`app/static/fonts`, SIL Open Font License), the logos and favicon (`app/static/brand`), and the plotly.js bundle that ships with the `plotly` Python package. The maps are drawn from the municipal boundaries of the Data Lake, with no map tiles.
+Everything the browser needs is served by the application itself, so it works without Internet access: the DM Sans fonts of the RackCast logo (`app/static/fonts`, SIL Open Font License), the logos and favicon (`app/static/brand`), the plotly.js bundle that ships with the `plotly` Python package, and the Swagger UI of the API documentation (`app/static/vendor/swagger-ui`, Apache License 2.0). The maps are drawn from the municipal boundaries of the Data Lake, with no map tiles. plotly.js is loaded with the first chart and each map is drawn when it scrolls into view, so the text and figures of a page appear first.
 
 The API is documented at http://127.0.0.1:8000/api/docs. Its main endpoints:
 
@@ -264,7 +266,7 @@ The API is documented at http://127.0.0.1:8000/api/docs. Its main endpoints:
 | `GET /api/simulator/schema` and `POST /api/simulate` | Inputs and defaults of the simulator, and a simulation in every municipality |
 | `GET /api/forecasts` and `GET /api/forecasts/series` | The forecast catalog, and one forecast with its history and backtest |
 
-When the warehouse has not been built, the API answers 503 and the pages show how to build it.
+When the warehouse has not been built, the API answers 503 and the pages show how to build it. Invalid simulator inputs are answered with 422 and a message that names the field; the simulator page shows it with the label of that field. A chart or map that cannot be drawn says so in its place, and the rest of the page keeps working.
 
 ## Deployment
 ## Maintenance

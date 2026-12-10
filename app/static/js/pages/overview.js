@@ -3,7 +3,7 @@
 
 import { get } from "../api.js";
 import { sparkline } from "../charts.js";
-import { $, escape } from "../dom.js";
+import { $, escape, viewToken } from "../dom.js";
 import { change, number } from "../format.js";
 import { icon } from "../icons.js";
 import { choropleth } from "../map.js";
@@ -63,7 +63,7 @@ function rankItem(item) {
   return `<li><a class="rank-item" href="#/explore/${item.code}">
     <span class="rank-number">${String(item.rank).padStart(2, "0")}</span>
     <span class="rank-name"><strong>${escape(item.name)}</strong><span>${escape(item.province)}${item.data_centers ? ` &middot; ${item.data_centers} data center${item.data_centers > 1 ? "s" : ""} today` : ""}</span></span>
-    <span class="meter" aria-label="Viability ${number(item.score, 1)} out of 100"><span class="meter-track"><span class="meter-fill" style="width:${item.score}%"></span></span>${number(item.score, 1)}</span>
+    <span class="meter" role="img" aria-label="Viability ${number(item.score, 1)} out of 100"><span class="meter-track"><span class="meter-fill" style="width:${item.score}%"></span></span>${number(item.score, 1)}</span>
   </a></li>`;
 }
 
@@ -76,7 +76,9 @@ function domainCard(domain) {
 }
 
 export async function render(root) {
+  const current = viewToken(root);
   const data = await get("/api/overview");
+  if (!current()) return;
   const f = data.figures;
   root.innerHTML = `
   <section class="hero" aria-labelledby="hero-title">
@@ -85,7 +87,7 @@ export async function render(root) {
         <div class="hero-copy">
           <p class="eyebrow">Forecast your footprint</p>
           <h1 class="display" id="hero-title">Find where Spain&rsquo;s next <em>data center</em> belongs.</h1>
-          <p class="hero-meta">${number(f.municipalities)} municipalities<span aria-hidden="true"></span>Forecasts to ${data.headlines[0].last_forecast.year}</p>
+          <p class="hero-meta"><span>${number(f.municipalities)} municipalities</span><i aria-hidden="true"></i><span>Forecasts to ${data.headlines[0].last_forecast.year}</span></p>
           <p class="lead">RackCast scores every Spanish municipality on energy, connectivity, water, climate, land, natural risk, socioeconomics and the environment, then simulates what your data center would mean for each of them over its whole life.</p>
           <div class="hero-box" role="group" aria-label="Today at a glance">
             <div><strong>${escape(data.best.name)}</strong><span>Most viable today &middot; ${number(data.best.score, 1)}/100</span></div>
@@ -197,8 +199,10 @@ export async function render(root) {
   });
 
   data.headlines.forEach((item, index) => sparkline($(`#spark-${index}`, root), item));
+  // The map draws when it scrolls into view; the page does not wait for it.
   const index = await get("/api/municipalities");
-  await choropleth($("#overview-map", root), {
+  if (!current()) return;
+  choropleth($("#overview-map", root), {
     codes: index.map((item) => item.code),
     values: index.map((item) => item.score),
     highlight: data.best.code,

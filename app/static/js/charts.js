@@ -5,11 +5,24 @@
 // marks, a recessive grid, hover read-outs on every mark, and no chart that
 // relies on color alone (series are also named in the card's legend).
 
+import { escape } from "./dom.js";
 import { number } from "./format.js";
 import { currentTheme, onThemeChange, tokens } from "./theme.js";
 
 const registry = new Map();
-let fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
+// The draw in progress of each chart: a chart is only purged once its draw has
+// finished, because purging a chart (or a map) mid-draw makes Plotly throw.
+const pending = new WeakMap();
+
+function purgeWhenIdle(element) {
+  const draw = pending.get(element);
+  const purge = () => {
+    if (window.Plotly) window.Plotly.purge(element);
+  };
+  if (draw) draw.then(purge, purge);
+  else purge();
+}
+const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
 
 onThemeChange(() => {
   for (const [element, render] of registry) {
@@ -20,35 +33,115 @@ onThemeChange(() => {
 
 /** Forget every chart of the previous page. */
 export function clearCharts() {
-  for (const element of registry.keys()) {
-    if (window.Plotly) window.Plotly.purge(element);
-  }
+  for (const element of registry.keys()) purgeWhenIdle(element);
   registry.clear();
 }
 
 const CONFIG = { displayModeBar: false, responsive: true, scrollZoom: false };
 
+// plotly.js is large: it is loaded on the first chart, not before the page,
+// so text and figures appear at once and the charts follow.
+let plotlyLoading = null;
+
+/** Load plotly.js once and resolve when it is ready. */
+export function loadPlotly() {
+  if (window.Plotly) return Promise.resolve(window.Plotly);
+  plotlyLoading ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/vendor/plotly.min.js";
+    script.async = true;
+    script.onload = () => resolve(window.Plotly);
+    script.onerror = () => {
+      plotlyLoading = null;
+      reject(new Error("The charting library could not be loaded."));
+    };
+    document.head.append(script);
+  });
+  return plotlyLoading;
+}
+
+// Sizes in a Plotly figure that follow the root font size on large screens.
+const SCALED = new Set(["size", "height", "ticklen", "standoff", "xshift", "yshift", "cornerradius"]);
+// Data, not sizes: returned untouched (and never copied, which keeps big GeoJSON fast).
+const DATA_KEYS = new Set(["geojson", "x", "y", "z", "lon", "lat", "locations", "customdata", "text", "style"]);
+
+/** Multiply every size of a figure by ``k`` (fonts, margins, heights, lines, markers). */
+export function scaleFigure(value, k, parent = "") {
+  if (k === 1 || value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((item) => scaleFigure(item, k, parent));
+  const out = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (DATA_KEYS.has(key)) {
+      out[key] = item;
+      continue;
+    }
+    const scalable = SCALED.has(key) || (parent === "margin" && "lrtb".includes(key) && key.length === 1) || (key === "width" && parent === "line");
+    if (scalable && typeof item === "number") out[key] = item * k;
+    else if (scalable && Array.isArray(item) && item.every((entry) => typeof entry === "number")) out[key] = item.map((entry) => entry * k);
+    else out[key] = typeof item === "object" ? scaleFigure(item, k, key) : item;
+  }
+  return out;
+}
+
+let lastScale = null;
+window.addEventListener("resize", () => {
+  const scale = tokens().scale;
+  if (lastScale !== null && scale !== lastScale) {
+    for (const [element, render] of registry) if (element.isConnected) render();
+  }
+  lastScale = scale;
+});
+
+/** Say inside a chart's box why it could not be drawn; the rest of the page keeps working. */
+export function chartFailed(element, error) {
+  console.error(error);
+  if (!element.isConnected) return;
+  element.classList.remove("skeleton");
+  const reason = error?.message || "This chart could not be drawn.";
+  element.innerHTML = `<p class="chart-failed" role="status">${escape(reason)} Reload the page to try again.</p>`;
+}
+
 /**
  * Draw with ``build(tokens)`` now and again whenever the theme changes.
+ * A chart that cannot be drawn shows why in its place and resolves to null.
  *
  * Maps are drawn from scratch when the theme changes: MapLibre cannot swap
  * a whole style in place reliably, and a fresh map is just as fast.
  */
 export async function draw(element, build, config = {}, { redrawOnTheme = false, afterRender } = {}) {
-  await fontsReady;
-  const render = () => {
-    const figure = build(tokens());
+  try {
+    await Promise.all([fontsReady, loadPlotly()]);
+  } catch (error) {
+    chartFailed(element, error);
+    return null;
+  }
+  const render = async () => {
+    // Wait for a draw still in progress on this element before starting another.
+    await (pending.get(element) || Promise.resolve()).catch(() => {});
+    if (!element.isConnected) return;
+    const t = tokens();
+    lastScale = t.scale;
+    const raw = build(t);
+    const figure = { data: scaleFigure(raw.data, t.scale), layout: scaleFigure(raw.layout, t.scale) };
     const theme = currentTheme();
     if (redrawOnTheme && element.dataset.theme && element.dataset.theme !== theme) {
       window.Plotly.purge(element);
       delete element.dataset.bound; // purge also removes the event handlers
     }
     element.dataset.theme = theme;
-    window.Plotly.react(element, figure.data, figure.layout, { ...CONFIG, ...config });
+    const drawing = window.Plotly.react(element, figure.data, figure.layout, { ...CONFIG, ...config });
+    pending.set(element, drawing);
+    await drawing;
     if (afterRender) afterRender(element);
   };
   registry.set(element, render);
-  render();
+  try {
+    await render();
+  } catch (error) {
+    registry.delete(element);
+    chartFailed(element, error);
+    return null;
+  }
   return element;
 }
 
@@ -162,6 +255,24 @@ export function fanChart(element, { history, forecast, unit, digits = 1, height 
   });
 }
 
+/** Break a long axis label into lines of about ``width`` characters. */
+export function wrapLabel(text, width) {
+  if (text.length <= width) return text;
+  const lines = [""];
+  for (const word of text.split(" ")) {
+    const line = lines[lines.length - 1];
+    if (line && line.length + word.length + 1 > width) lines.push(word);
+    else lines[lines.length - 1] = line ? `${line} ${word}` : word;
+  }
+  return lines.join("<br>");
+}
+
+/** Characters that fit beside a bar chart in ``element`` (labels take about 40 %). */
+function labelWidth(element) {
+  const width = element.clientWidth || 600;
+  return width < 420 ? 16 : width < 640 ? 24 : 60;
+}
+
 /** Horizontal bars of one series (scores 0-100, for example). */
 export function barChart(element, { labels, values, max = 100, suffix = "", height }) {
   return draw(element, (t) => ({
@@ -188,13 +299,13 @@ export function shapChart(element, drivers) {
   return draw(element, (t) => ({
     data: [{
       type: "bar", orientation: "h",
-      x: items.map((item) => item.shap), y: items.map((item) => item.label),
+      x: items.map((item) => item.shap), y: items.map((item) => wrapLabel(item.label, labelWidth(element))),
       marker: { color: items.map((item) => (item.shap >= 0 ? t.series1 : t.series2)), cornerradius: 4 },
-      customdata: items.map((item) => [item.value]),
-      hovertemplate: "<b>%{x:+.3f}</b> log-odds<br>%{y}<br>Value: %{customdata[0]:,.2f}<extra></extra>",
+      customdata: items.map((item) => [item.value, item.label]),
+      hovertemplate: "<b>%{x:+.3f}</b> log-odds<br>%{customdata[1]}<br>Value: %{customdata[0]:,.2f}<extra></extra>",
     }],
     layout: baseLayout(t, {
-      height: 64 + items.length * 40,
+      height: 64 + items.length * (labelWidth(element) < 30 ? 52 : 40),
       bargap: 0.42,
       margin: { l: 8, r: 16, t: 4, b: 8 },
       xaxis: { zeroline: true, zerolinecolor: t.axis, zerolinewidth: 1, showline: false, ticks: "", showgrid: true, gridcolor: t.grid, title: { text: "Effect on the market-fit log-odds", font: { size: 12, color: t.ink3 } } },
@@ -222,8 +333,9 @@ function extrapolatedShape(t, years, flags) {
 export function costChart(element, outlook) {
   return draw(element, (t) => {
     const years = outlook.year;
-    const low = years.map((_, i) => (outlook.electricity_cost_low_eur[i] + outlook.staff_cost_eur[i] + outlook.other_cost_eur[i]) / 1e6);
-    const high = years.map((_, i) => (outlook.electricity_cost_high_eur[i] + outlook.staff_cost_eur[i] + outlook.other_cost_eur[i]) / 1e6);
+    const fixed = (i) => outlook.staff_cost_eur[i] + outlook.other_cost_eur[i] + outlook.network_cost_eur[i];
+    const low = years.map((_, i) => (outlook.electricity_cost_low_eur[i] + fixed(i)) / 1e6);
+    const high = years.map((_, i) => (outlook.electricity_cost_high_eur[i] + fixed(i)) / 1e6);
     const extra = extrapolatedShape(t, years, outlook.extrapolated);
     return {
       data: [

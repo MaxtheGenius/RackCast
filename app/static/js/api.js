@@ -15,7 +15,7 @@ async function handle(response) {
   try {
     const body = await response.json();
     detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
-  } catch (error) {
+  } catch {
     // Keep the status text.
   }
   throw new ApiError(detail, response.status);

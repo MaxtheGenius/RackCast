@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#0B3C49">
   <link rel="icon" type="image/svg+xml" href="/static/brand/favicon.svg">
   <link rel="preload" href="/static/fonts/dm-sans-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/dm-sans-latin-standard-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/css/rackcast.css">
   <script>
     // Apply the saved or system theme before the first paint, so the page never flashes.
@@ -67,7 +68,7 @@
   </svg>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <div class="utility">
+  <aside class="utility" aria-label="Project">
     <div class="container">
       <span>Project 3 &middot; Master in AI and Big Data</span>
       <nav aria-label="Resources">
@@ -76,11 +77,11 @@
         <a href="https://github.com/MaxtheGenius/RackCast" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>
-  </div>
+  </aside>
 
   <header class="header">
     <div class="container">
-      <a class="brand" href="#/" aria-label="RackCast home">
+      <a class="brand" href="#/">
         <svg class="brand-logo" role="img" aria-label="RackCast"><use href="#rc-logo"></use></svg>
         <span class="brand-meta"><span>Data center siting</span><span>Spain &middot; 2026&ndash;2035</span></span>
       </a>
@@ -144,7 +145,6 @@
     </div>
   </footer>
 
-  <script src="/vendor/plotly.min.js" defer></script>
   <script type="module" src="/static/js/main.js"></script>
 </body>
 </html>

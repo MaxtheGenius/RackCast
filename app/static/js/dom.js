@@ -48,6 +48,16 @@ export function revealOnScroll(root) {
 }
 
 /** A notice shown when the data cannot be loaded. */
+/**
+ * Return a check that stays true while the page that ``container`` shows is
+ * still the one requested. A page that loads slowly must not draw over the
+ * page the reader moved to in the meantime.
+ */
+export function viewToken(container) {
+  const view = container.dataset.view;
+  return () => container.dataset.view === view;
+}
+
 export function errorNotice(error) {
   const missing = error && error.status === 503;
   return `<div class="container"><div class="notice">

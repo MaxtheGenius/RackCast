@@ -7,7 +7,7 @@
 
 import { ApiError, get, post } from "../api.js";
 import { costChart, emissionsChart } from "../charts.js";
-import { $, $$, debounce, escape } from "../dom.js";
+import { $, $$, debounce, escape, viewToken } from "../dom.js";
 import { capitalise, energy, money, number, withUnit } from "../format.js";
 import { icon } from "../icons.js";
 import { choropleth } from "../map.js";
@@ -16,7 +16,6 @@ let root = null;
 let schema = null;
 let state = null;
 let controller = null;
-let lastResult = null;
 
 const STATUS = { enough: "good", low: "good", limited: "warning", medium: "warning", insufficient: "critical", high: "critical" };
 
@@ -74,7 +73,7 @@ function fieldMarkup(field, value, scope) {
       ? `<span class="input-unit"><input class="input" type="number" id="${id}-number" ${data} data-kind="number" min="${field.min}" max="${field.max}" step="${field.step}" value="${shown}" aria-label="${escape(field.label)} (${escape(field.unit)})"><span>${escape(field.unit)}</span></span>`
       : "";
     return `<div class="field">
-      <label class="field-label" for="${id}">${escape(field.label)}${field.range_max ? "" : `<output id="${id}-out">${display(field, value)}</output>`}</label>
+      <div class="field-label"><label for="${id}">${escape(field.label)}</label>${field.range_max ? "" : `<output id="${id}-out" for="${id}">${display(field, value)}</output>`}</div>
       ${number}
       <input class="range" type="range" id="${id}" ${data} data-kind="range" min="${field.min}" max="${max}" step="${field.step}" value="${Math.min(shown, max)}">
     </div>`;
@@ -99,13 +98,13 @@ function weightFields() {
   const weights = schema.domains
     .map((domain) => {
       const value = state.weights[domain.key];
-      return `<div class="field"><label class="field-label" for="w-${domain.key}">${escape(domain.label)}<output id="w-${domain.key}-out">${value}</output></label>
+      return `<div class="field"><div class="field-label"><label for="w-${domain.key}">${escape(domain.label)}</label><output id="w-${domain.key}-out" for="w-${domain.key}">${value}</output></div>
         <input class="range" type="range" id="w-${domain.key}" data-scope="weights" data-name="${domain.key}" data-kind="range" min="0" max="50" step="1" value="${value}"></div>`;
     })
     .join("");
   const blend = Math.round(state.suitability_weight * 100);
   return `${weights}
-    <div class="field"><label class="field-label" for="blend">Suitability vs market fit<output id="blend-out">${blend} / ${100 - blend}</output></label>
+    <div class="field"><div class="field-label"><label for="blend">Suitability vs market fit</label><output id="blend-out" for="blend">${blend} / ${100 - blend}</output></div>
       <input class="range" type="range" id="blend" data-scope="root" data-name="suitability_weight" data-kind="range" min="0" max="100" step="5" value="${blend}"></div>
     <label class="switch"><span>Exclude a high regulatory or environmental risk</span><input type="checkbox" role="switch" data-scope="root" data-name="exclude_high_regulatory_risk" ${state.exclude_high_regulatory_risk ? "checked" : ""}></label>`;
 }
@@ -113,7 +112,7 @@ function weightFields() {
 function assumptionFields() {
   const [first, last] = schema.start_years;
   return `${schema.assumptions.map((field) => fieldMarkup(field, state.assumptions[field.name], "assumptions")).join("")}
-    <div class="field"><label class="field-label" for="start-year">First year of operation<output id="start-year-out">${state.start_year}</output></label>
+    <div class="field"><div class="field-label"><label for="start-year">First year of operation</label><output id="start-year-out" for="start-year">${state.start_year}</output></div>
       <input class="range" type="range" id="start-year" data-scope="root" data-name="start_year" data-kind="range" min="${first}" max="${last}" step="1" value="${state.start_year}"></div>
     <p class="caption">Water use by cooling type, solar and wind yields, the electricity tax and the jobs per MW keep their documented defaults.</p>`;
 }
@@ -221,13 +220,12 @@ function requestBody() {
   };
 }
 
-async function run() {
+async function run(initial = null) {
   controller?.abort();
   controller = new AbortController();
   setStatus("busy", "Updating");
   try {
-    const result = await post("/api/simulate", requestBody(), controller.signal);
-    lastResult = result;
+    const result = initial || (await post("/api/simulate", requestBody(), controller.signal));
     $("#sim-error", root).classList.remove("is-visible");
     setStatus("ready", "Up to date");
     renderResults(result);
@@ -284,8 +282,23 @@ function checkCard(label, chipMarkup, note) {
   return `<div class="card stat check-card"><span class="stat-label">${label}</span><span>${chipMarkup}</span><span class="stat-note">${note}</span></div>`;
 }
 
+const DESIGN_CHIP = { good: "Within range", warning: "Check", critical: "Out of range" };
+
+function designCard(checks) {
+  const rows = checks
+    .map((item) => `<div class="design-row">
+      <span class="design-label">${escape(item.label)}</span>
+      <span class="design-value num">${item.value === null ? "–" : withUnit(item.value, Number.isInteger(item.value) || item.value >= 100 ? 0 : item.value >= 10 ? 1 : 2, item.unit)}</span>
+      ${item.status === "info" ? '<span class="design-chip-placeholder" aria-hidden="true"></span>' : chip(item.status, DESIGN_CHIP[item.status])}
+      <span class="design-note">${escape(item.note)}</span>
+    </div>`)
+    .join("");
+  return `<div class="card-head"><div><h2 class="card-title">Design checks</h2><p class="caption">Racks, servers, rooms, tier, storage and computing, checked before any location</p></div></div>
+    <div class="design-list">${rows}</div>`;
+}
+
 function impactItem(label, value) {
-  return `<div class="stat"><span class="stat-label">${label}</span><span class="stat-value" style="font-size:28px">${value}</span></div>`;
+  return `<div class="stat"><span class="stat-label">${label}</span><span class="stat-value" style="font-size:1.75rem">${value}</span></div>`;
 }
 
 function renderResults(result) {
@@ -303,6 +316,8 @@ function renderResults(result) {
     strip("Water", withUnit(b.water_m3 / 1e3, 1, "k m³"), `Per year, WUE ${number(b.wue_l_per_kwh, 2)}`),
     strip("Investment", money(b.investment_eur), `${money(b.revenue_eur)} rent a year`),
   ].join("");
+
+  $("#sim-design", root).innerHTML = designCard(result.design);
 
   $("#sim-feasible", root).innerHTML = `<strong>${number(result.feasible)}</strong> of ${number(result.total)} municipalities pass the checks: enough grid capacity within 25 km, a round-trip latency within the maximum and no high water risk${state.exclude_high_regulatory_risk ? ", and no high regulatory risk" : ""}.`;
   $("#sim-table tbody", root).innerHTML = rankingRows(result);
@@ -322,20 +337,20 @@ function renderResults(result) {
 
   $("#sim-selected", root).innerHTML = `
     <div class="selected-head">
-      <div class="stack" style="gap:10px">
+      <div class="stack" style="gap:0.625rem">
         <p class="eyebrow">Impact at</p>
         <h2 class="h2">${escape(s.name)}</h2>
         <div class="row"><span class="pill">${row.feasible ? "Passes the checks" : "Fails a check"}</span><span class="muted">${escape(s.province)} &middot; ${escape(s.region)} &middot; ${escape(systemName(summary.electricity_system))}</span></div>
       </div>
       <a class="btn btn-outline" href="#/explore/${s.code}">Municipality profile ${icon("arrow")}</a>
     </div>
-    <div class="grid grid-4">
-      ${checkCard("Grid connection", chip(row.grid_status), `${number(row.grid_capacity_mw)} MW usual connection within 25 km, for a ${number(b.peak_mw, 1)} MW peak`)}
+    <div class="grid grid-4" id="sim-checks">
+      ${checkCard("Grid connection", chip(row.grid_status), `${number(row.grid_capacity_mw)} MW usual connection within 25 km, for a ${number(b.peak_mw, 1)} MW peak; ${row.dual_feed ? "two independent feeds possible" : "a single feed only"}`)}
       ${checkCard("Water risk", chip(row.water_risk), `${number(row.water_share_of_municipal_use_pct, 1)} % of the municipal water use; ${plural(row.water_risk_points, "risk point")}`)}
       ${checkCard("Regulatory risk", chip(row.regulatory_risk), `${plural(row.regulatory_risk_points, "risk point")} from protected areas, floods and earthquakes`)}
       ${checkCard("Connectivity", row.latency_ok ? chip("good", "Within reach") : chip("critical", "Too far"), `${number(row.latency_ms, 1)} ms round trip to a major hub; ${row.operators_ok ? "enough" : "fewer than required"} network operators within 50 km`)}
     </div>
-    <div class="grid grid-4">
+    <div class="grid grid-4" id="sim-money">
       ${kpi("Municipal electricity", withUnit(row.energy_share_of_municipal_pct, 1, "%"), `${number(row.energy_share_of_region_pct, 2)} % of the region's demand`)}
       ${kpi("Operating cost, first year", money(s.outlook.operating_cost_eur[0]), `${money(summary.operating_cost_total_eur)} over ${life} years`)}
       ${kpi("Return on investment", withUnit(summary.roi_pct, 1, "%"), summary.payback_year ? `Paid back in ${summary.payback_year}` : "Not paid back in its life")}
@@ -365,7 +380,7 @@ function renderResults(result) {
         ${impactItem("Land at cadastral value", money(row.land_cost_eur))}
         ${impactItem(`Carbon footprint, ${life} years`, withUnit(summary.carbon_footprint_total_t, 0, "t"))}
       </div>
-      <p class="caption">Indirect jobs from ${number(assumptions.local_jobs_per_mw, 2)} local jobs per MW; induced investment ${number(assumptions.local_spending_share * 100)} % of the investment; electricity cost = grid energy × (forecast price + ${number(assumptions.access_toll_eur_mwh)} EUR/MWh tolls) × (1 + ${number(assumptions.electricity_tax_pct, 2)} % electricity tax). Years after the forecast horizon keep its last value.</p>
+      <p class="caption" id="sim-impact-note">Indirect jobs from ${number(assumptions.local_jobs_per_mw, 2)} local jobs per MW; induced investment ${number(assumptions.local_spending_share * 100)} % of the investment; electricity cost = grid energy × (forecast price + ${number(assumptions.access_toll_eur_mwh)} EUR/MWh tolls) × (1 + ${number(assumptions.electricity_tax_pct, 2)} % electricity tax); IP transit ${money(b.network_cost_eur)} a year for a ${number(state.center.traffic_peak_gbps)} Gbps peak (${number(b.data_transferred_pb, 0)} PB a year at the average traffic). Years after the forecast horizon keep its last value.</p>
     </div>`;
   costChart($("#cost-chart", root), s.outlook);
   emissionsChart($("#emissions-chart", root), s.outlook);
@@ -378,13 +393,26 @@ function systemName(code) {
 // -- Page ------------------------------------------------------------------------
 
 export async function render(container, params, query) {
+  const current = viewToken(container);
+  const form = await get("/api/simulator/schema");
+  if (!current()) return;
   root = container;
-  schema = await get("/api/simulator/schema");
+  schema = form;
   state = defaultsFrom(schema);
   for (const [name, value] of query.entries()) {
     if (name === "municipality") state.municipality = value;
     else if (name in state.center) state.center[name] = Number.isNaN(Number(value)) ? value : Number(value);
   }
+
+  // The first simulation runs while the loading skeleton shows, so the results
+  // appear complete instead of growing under the reader's eyes.
+  let initial = null;
+  try {
+    initial = await post("/api/simulate", requestBody());
+  } catch {
+    initial = null; // run() below reports the error in the page
+  }
+  if (!current()) return;
 
   root.innerHTML = `
     <section class="page-head">
@@ -400,15 +428,16 @@ export async function render(container, params, query) {
       <div class="container sim-layout">
         <aside class="card sim-panel" aria-label="Data center inputs">
           <div class="sim-panel-head">
-            <div class="stack" style="gap:4px"><h2 class="card-title">Your data center</h2>
+            <div class="stack" style="gap:0.25rem"><h2 class="card-title">Your data center</h2>
               <span class="sim-status" id="sim-status" data-state="busy" role="status"><i></i><span>Updating</span></span></div>
             <button class="btn btn-outline btn-sm" type="button" id="sim-reset">${icon("reset")} Reset</button>
           </div>
-          <form class="sim-panel-body" id="sim-form" onsubmit="return false"></form>
+          <div class="sim-panel-body" id="sim-form" role="group" aria-label="Data center inputs"></div>
         </aside>
         <div class="sim-results">
           <div class="error-box" id="sim-error" role="alert"></div>
-          <div class="card kpi-strip" id="sim-kpis" aria-label="Your data center in figures"></div>
+          <div class="card kpi-strip" id="sim-kpis" role="group" aria-label="Your data center in figures"></div>
+          <div class="card" id="sim-design"></div>
           <div class="card">
             <div class="card-head"><div><h2 class="card-title">Where it fits</h2><p class="caption" id="sim-feasible"></p></div></div>
             <div class="map" id="sim-map" role="img" aria-label="Map of the municipalities that pass the checks"></div>
@@ -421,7 +450,7 @@ export async function render(container, params, query) {
               <tbody></tbody>
             </table></div>
           </div>
-          <div class="stack" id="sim-selected" style="gap:24px"></div>
+          <div class="stack" id="sim-selected" style="gap:1.5rem"></div>
         </div>
       </div>
     </section>`;
@@ -439,10 +468,9 @@ export async function render(container, params, query) {
       select(row.dataset.code);
     }
   });
-  await run();
+  await run(initial);
 }
 
 export function leave() {
   controller?.abort();
-  lastResult = null;
 }
