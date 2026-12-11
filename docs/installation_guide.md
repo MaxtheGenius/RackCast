@@ -2,8 +2,6 @@
 
 Created by Maxime Pol Marcet.
 
-> To be completed as the project progresses.
-
 ## Requirements
 
 - Python 3.10 or later
@@ -50,13 +48,13 @@ Run every step in order with:
 python -m etl.run_pipeline
 ```
 
-Add `--check` to run the test suite after the build. Each run is also written to `logs/pipeline.log`, including the test results and the full error if a step fails.
-
 or a single source, for example:
 
 ```bash
 python -m etl.extract_ine_municipalities --year 2026
 ```
+
+Add `--check` to run the test suite after the build. Each run is also written to `logs/pipeline.log`, including the test results and the full error if a step fails.
 
 | Script | Source | Output |
 |---|---|---|
@@ -297,4 +295,123 @@ Run `npm run build` after any change to `app/static` and commit the result: the 
 The browser tests start the application on port 8765 with the Python of the active environment (activate `.venv` first, or set the `PYTHON` variable to its interpreter) and need the warehouse. On every page, in both themes, they check that nothing is logged as an error, that nothing scrolls sideways, that every chart and map is drawn, that axe finds no WCAG 2.1 AA violation, and that the rendered HTML passes html-validate; then they use the theme switch, the search, the simulator inputs, its error messages and its ranking, and the forecast tabs.
 
 ## Deployment
+
+RackCast runs as one Python process that serves the API and the web pages from the Data Warehouse, which it opens read-only. A process uses about 300 MB of memory once its caches are loaded; the warehouse takes about 100 MB on disk and the processed zone about 20 MB. Neither the application nor its pages need the Internet once the pipeline has run, and the application needs no secret: the AEMET key is only used by the pipeline.
+
+### On one computer or a local network
+
+For a demonstration or for a team on the same network, run the application on any computer with the warehouse:
+
+```bash
+python -m app --host 0.0.0.0 --port 8000
+```
+
+Other computers then open `http://<the computer's IP address>:8000`. On Windows, allow Python through the firewall when it asks; on Linux, open the port in the firewall if one is active (for example `sudo ufw allow 8000/tcp`).
+
+### On a server
+
+On a Linux server, run the application as a service behind a web server that provides HTTPS.
+
+1. Install it as in [Installation](#installation), in a dedicated account (for example `rackcast`) and folder (for example `/opt/rackcast`), and copy the `warehouse/rackcast.duckdb` file built on another computer, or run the pipeline on the server (see [Maintenance](#maintenance)).
+2. Run it with uvicorn on the local interface only, with one worker per CPU core; each worker loads its own caches:
+
+   ```bash
+   /opt/rackcast/.venv/bin/uvicorn app.server:app --host 127.0.0.1 --port 8000 --workers 2
+   ```
+
+3. Start it with the server, for example with a systemd service (`/etc/systemd/system/rackcast.service`):
+
+   ```ini
+   [Unit]
+   Description=RackCast web application
+   After=network.target
+
+   [Service]
+   User=rackcast
+   WorkingDirectory=/opt/rackcast
+   ExecStart=/opt/rackcast/.venv/bin/uvicorn app.server:app --host 127.0.0.1 --port 8000 --workers 2
+   Restart=on-failure
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```bash
+   sudo systemctl enable --now rackcast
+   ```
+
+4. Publish it through a reverse proxy with HTTPS, for example nginx with a Let's Encrypt certificate:
+
+   ```nginx
+   server {
+       listen 443 ssl;
+       server_name rackcast.example.org;
+       ssl_certificate     /etc/letsencrypt/live/rackcast.example.org/fullchain.pem;
+       ssl_certificate_key /etc/letsencrypt/live/rackcast.example.org/privkey.pem;
+
+       location / {
+           proxy_pass http://127.0.0.1:8000;
+           proxy_set_header Host $host;
+           proxy_set_header X-Forwarded-Proto $scheme;
+       }
+   }
+   ```
+
+The application already compresses its answers and sends the cache headers of its static files: files whose name holds a content hash (`app/static/dist/`) are cached for a year, the others are checked for changes on every visit. The application has no user accounts, because it only reads public data; to restrict who can open it, add authentication in the reverse proxy (for example `auth_basic` in nginx).
+
+To publish a new version, update the code (`git pull`), install any new requirements, and restart the service (`sudo systemctl restart rackcast`). The application reads the warehouse once per process, so a rebuilt warehouse also takes effect when the service restarts.
+
 ## Maintenance
+
+### Refreshing the data
+
+The sources publish on different calendars. Run the full pipeline at least once a year, in January, once INE has published the municipalities and register population of 1 January; the monthly sources (Red Eléctrica, AEMET, SEPE, the hydrological bulletin) can be refreshed more often:
+
+| Source | Published | Refresh |
+|---|---|---|
+| INE list of municipalities, Municipal Register | Every year, data on 1 January | January |
+| Red Eléctrica demand, generation, emissions and prices; AEMET; SEPE; hydrological bulletin | Every month or week | Every month or quarter, or yearly with the rest |
+| INE income Atlas and Central Business Directory | Every year, in the autumn | Yearly |
+| Catastro statistics | Every June | Yearly |
+| SETELECO coverage | Every year, data of June | Yearly |
+| PeeringDB, TeleGeography, OpenStreetMap substations | Continuously | Yearly, or before a siting decision |
+| Natura 2000 and protected areas; IGN transport networks | When designations or networks change | Yearly |
+| River basin plans; flood risk maps; seismic model; 2021 census | Six-year cycles (plans 2022-2027) or once | When a new edition appears |
+
+To refresh, download every source again and rebuild everything (the warehouse, the viability scores and the forecasts), with the tests at the end:
+
+```bash
+python -m etl.run_pipeline --force --check
+```
+
+`--year` sets the reference year of every step: the municipality list of 1 January of that year and, for the yearly sources, the periods up to it (2026 by default, `REFERENCE_YEAR` in `etl/config.py`); for the refresh of January 2027, run with `--year 2027` or change `REFERENCE_YEAR`. Without `--force` the files already in the raw zone are reused, which rebuilds the warehouse, the scores and the forecasts from the same downloads, much faster.
+
+The viability model and the forecasts are retrained by every run: there is no model to update by hand. After a refresh, check the run:
+
+- the pipeline stops with an error if any validation rule fails, and `logs/pipeline.log` keeps the full output of the last run, test results included;
+- re-run the three notebooks (see [Notebooks](#notebooks)) and compare the most viable municipalities, the cross-validated scores of the model and the backtest errors of the forecasts with the previous year;
+- restart the application, so that it reads the new warehouse.
+
+Keep a copy of `data/raw/` before downloading again: it holds the original files, so any earlier result can be rebuilt with `python -m etl.run_pipeline` (without `--force`).
+
+### When a source changes
+
+Official sources sometimes change a format, a table number or an address. The steps are written to fail loudly rather than load wrong data: each one validates its output, compares it with known figures and stops with a message that names the problem. Update the affected `etl/extract_<source>.py`, add the case to its test in `tests/`, and run the pipeline again. If a server refuses a download from your network, the error shows the address and where to save the file by hand.
+
+### Updating the software
+
+- Python packages: try new versions in a test environment first and run `python -m etl.run_pipeline --check`. scikit-learn 1.10 deprecates arguments that `models/viability.py` uses (`C` with the `liblinear` solver) and prints warnings, so `requirements.txt` keeps it below 1.10 until the model is adapted.
+- Frontend: run `npm run check`, `npm run build` and `npm run test:e2e` after any change to `app/static` (see [Frontend build and checks](#frontend-build-and-checks)), and `npm run build:plotly` after updating plotly.js.
+- Commits: the tests in `tests/` must pass before every commit; `tests/test_server.py` also fails when the committed frontend build is older than its sources.
+
+### Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| The pages say the data has not been built yet | Run `python -m etl.run_pipeline`, then restart the application |
+| The AEMET step stops without a key | Set `AEMET_API_KEY` (see [AEMET API key](#aemet-api-key)) and open a new terminal |
+| The grid step cannot reach any Overpass server | Run the query of `etl/extract_grid_substations.py` at https://overpass-turbo.eu and save the result as `data/raw/osm/substations.json` |
+| INE, Catastro or SEPE refuse a download | Download the file shown in the error with a browser and save it where the error says; the next run uses it |
+| `python -m app` says the port is in use | Another program, or another RackCast, uses port 8000: stop it or add `--port 8080` |
+| A page shows old content after an update | Reload it ignoring the cache (Ctrl+F5); if you changed `app/static`, run `npm run build` |
+| `test_frontend_build_is_up_to_date` fails | The frontend sources changed without a build: run `npm run build` and commit `app/static/dist` |

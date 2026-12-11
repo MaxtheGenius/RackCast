@@ -9,7 +9,7 @@ xlrd>=2.0
 duckdb>=1.1
 # Analysis and machine learning
 numpy>=1.26
-scikit-learn>=1.5
+scikit-learn>=1.5,<1.10  # 1.10 deprecates the arguments of the viability model
 lightgbm>=4.5
 statsmodels>=0.14
 shap>=0.46
