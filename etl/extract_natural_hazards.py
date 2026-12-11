@@ -34,7 +34,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import unicodedata
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -44,7 +43,7 @@ import pandas as pd
 from etl import arcgis
 from etl.config import PROCESSED_DIR, RAW_DIR, REFERENCE_YEAR
 from etl.geo import inverse_distance_weighting, nearest_distance_km
-from etl.utils import download_file, get_logger, write_parquet
+from etl.utils import ascii_text, download_file, get_logger, write_parquet
 
 FLOOD_SCENARIOS = {
     "t100": arcgis.layer_url("ARPSIs_Riesgo_T_100", 1),
@@ -118,11 +117,12 @@ def district_key(name: object) -> str:
     The flood layers and the water body layers spell some districts
     differently ("Galicia Costa" and "GALICIA-COSTA").
     """
-    text = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode()
+    text = ascii_text(name or "")
     return re.sub(r"[^A-Z0-9]", "", text.upper())
 
 
 def flood_records(path: Path) -> pd.DataFrame:
+    """The attributes of a flood risk layer, one row per municipality with its five-digit code."""
     rows = [feature["properties"] for feature in arcgis.load_json(path)["features"]]
     frame = pd.DataFrame(rows, columns=FLOOD_FIELDS.split(","))
     frame["ID_MUNICIP"] = frame["ID_MUNICIP"].astype(str).str.strip().str.zfill(5)
@@ -172,11 +172,13 @@ def flood(municipalities: pd.DataFrame, districts: pd.Series, raw_dir: Path) -> 
 
 
 def hazard_points(path: Path) -> pd.DataFrame:
+    """Grid points of the seismic hazard model with their peak ground acceleration."""
     points = json.loads(path.read_text(encoding="utf-8"))["points"]
     return pd.DataFrame(points)[["lat", "lon", "value"]].rename(columns={"lat": "latitude", "lon": "longitude"})
 
 
 def seismic_band(pga: pd.Series) -> pd.Series:
+    """The hazard band (``SEISMIC_BANDS``) of each peak ground acceleration; missing values stay missing."""
     labels = pd.Series(pd.NA, index=pga.index, dtype="string")
     lower = 0.0
     for upper, label in SEISMIC_BANDS:
@@ -186,6 +188,11 @@ def seismic_band(pga: pd.Series) -> pd.Series:
 
 
 def seismic(municipalities: pd.DataFrame, grid: pd.DataFrame) -> pd.DataFrame:
+    """Peak ground acceleration (475-year return period) at every municipality and its hazard band.
+
+    Values are interpolated from the nearest grid points; municipalities farther than
+    ``MAX_GRID_DISTANCE_KM`` from the grid get none.
+    """
     latitudes, longitudes = municipalities["latitude"].to_numpy(), municipalities["longitude"].to_numpy()
     nearest_km, _ = nearest_distance_km(latitudes, longitudes, grid["latitude"].to_numpy(), grid["longitude"].to_numpy())
     pga = inverse_distance_weighting(
@@ -203,6 +210,11 @@ def transform(
     geography_path: Path = GEOGRAPHY_PATH,
     water_status_path: Path = WATER_STATUS_PATH,
 ) -> pd.DataFrame:
+    """Flood exposure and seismic hazard of every municipality, validated.
+
+    Needs the geography and the water status steps: the flood maps are organised by river basin
+    district.
+    """
     for path, step in ((geography_path, "GISCO geography"), (water_status_path, "MITECO water status")):
         if not path.exists():
             raise FileNotFoundError(f"{path} not found. Run the {step} step first.")
@@ -266,6 +278,7 @@ def validate(hazards: pd.DataFrame, raw_flood_dir: Path) -> None:
 
 
 def load(hazards: pd.DataFrame) -> Path:
+    """Save the table in the processed zone of the Data Lake and return the file's path."""
     return write_parquet(hazards, OUTPUT_PATH)
 
 

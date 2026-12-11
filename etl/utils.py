@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import logging
 import time
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
@@ -132,6 +133,11 @@ def download_filtered_lines(
             time.sleep(wait_seconds)
 
     raise RuntimeError("Unreachable: the retry loop always returns or raises.")
+
+
+def ascii_text(value: object) -> str:
+    """``value`` as text without accents ("Cádiz" -> "Cadiz"), for comparing names across sources."""
+    return unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode()
 
 
 def parse_spanish_number(values: pd.Series) -> pd.Series:

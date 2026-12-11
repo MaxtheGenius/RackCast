@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 from datetime import date, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import pandas as pd
@@ -96,7 +97,7 @@ def test_daily_windows_cover_the_period_without_gaps() -> None:
     assert windows[0][0] == date(2016, 1, 1)
     assert windows[-1][1] == date(2025, 12, 31)
     assert all((end - start).days < climate.CHUNK_DAYS for start, end in windows)
-    assert all(nxt[0] - prev[1] == timedelta(days=1) for prev, nxt in zip(windows, windows[1:]))
+    assert all(nxt[0] - prev[1] == timedelta(days=1) for prev, nxt in pairwise(windows))
 
 
 def test_daily_values_are_cleaned(tmp_path: Path) -> None:

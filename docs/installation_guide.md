@@ -296,7 +296,7 @@ The browser tests start the application on port 8765 with the Python of the acti
 
 ## Deployment
 
-RackCast runs as one Python process that serves the API and the web pages from the Data Warehouse, which it opens read-only. A process uses about 300 MB of memory once its caches are loaded; the warehouse takes about 100 MB on disk and the processed zone about 20 MB. Neither the application nor its pages need the Internet once the pipeline has run, and the application needs no secret: the AEMET key is only used by the pipeline.
+RackCast runs as one Python process that serves the API and the web pages from the Data Warehouse, which it opens read-only. A process uses about 300 MB of memory once its caches are loaded; the warehouse takes about 100 MB on disk and the processed zone about 20 MB. Each process runs one simulation at a time, about 15 a second, and queues the others while it keeps serving the pages: more simultaneous users need more processes (workers). Neither the application nor its pages need the Internet once the pipeline has run, and the application needs no secret: the AEMET key is only used by the pipeline.
 
 ### On one computer or a local network
 
@@ -402,7 +402,8 @@ Official sources sometimes change a format, a table number or an address. The st
 
 - Python packages: try new versions in a test environment first and run `python -m etl.run_pipeline --check`. scikit-learn 1.10 deprecates arguments that `models/viability.py` uses (`C` with the `liblinear` solver) and prints warnings, so `requirements.txt` keeps it below 1.10 until the model is adapted.
 - Frontend: run `npm run check`, `npm run build` and `npm run test:e2e` after any change to `app/static` (see [Frontend build and checks](#frontend-build-and-checks)), and `npm run build:plotly` after updating plotly.js.
-- Commits: the tests in `tests/` must pass before every commit; `tests/test_server.py` also fails when the committed frontend build is older than its sources.
+- Commits: the tests in `tests/` and `ruff check .` (settings in `ruff.toml`) must pass before every commit; `tests/test_server.py` also fails when the committed frontend build is older than its sources.
+- Versions: the minimum versions in `requirements.txt` were checked on Python 3.10 (the warehouse build, the viability model, the forecasts and the tests), and the latest ones on Python 3.13.
 
 ### Troubleshooting
 

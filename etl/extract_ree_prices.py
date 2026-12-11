@@ -81,6 +81,10 @@ def _raw_path(year: int, raw_dir: Path = RAW_PRICE_DIR) -> Path:
 
 
 def extract(force: bool = False) -> None:
+    """Download the monthly components of the final electricity price for every year not cached yet.
+
+    One request per year; with ``force`` every year is downloaded again.
+    """
     years = [year for year in range(FIRST_YEAR, LAST_YEAR + 1) if force or not _raw_path(year).exists()]
     if not years:
         logger.info("Using cached REE price files in %s", RAW_PRICE_DIR)
@@ -116,6 +120,11 @@ def parse_answer(answer: dict) -> pd.DataFrame:
 
 
 def transform(raw_dir: Path = RAW_PRICE_DIR, years: range | None = None) -> pd.DataFrame:
+    """One row per month with each component of the final price, the remainder and the final price.
+
+    Values are rounded to the cent; ``other_components_eur_mwh`` is what the published components
+    do not explain.
+    """
     years = years or range(FIRST_YEAR, LAST_YEAR + 1)
     frames = [parse_answer(json.loads(_raw_path(year, raw_dir).read_text(encoding="utf-8"))) for year in years]
     long = pd.concat(frames, ignore_index=True)
@@ -136,6 +145,11 @@ def transform(raw_dir: Path = RAW_PRICE_DIR, years: range | None = None) -> pd.D
 
 
 def validate(frame: pd.DataFrame, years: range | None = None) -> None:
+    """Raise ``ValueError`` unless every month is complete and plausible.
+
+    The unexplained remainder must stay small, prices must lie in ``PRICE_RANGE_EUR_MWH``, and the
+    price crisis of ``CRISIS_YEAR`` must show.
+    """
     years = years or range(FIRST_YEAR, LAST_YEAR + 1)
     errors = []
     expected = 12 * len(years)
@@ -166,6 +180,7 @@ def validate(frame: pd.DataFrame, years: range | None = None) -> None:
 
 
 def load(frame: pd.DataFrame) -> Path:
+    """Save the table in the processed zone of the Data Lake and return the file's path."""
     return write_parquet(frame, OUTPUT_PATH)
 
 

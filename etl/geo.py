@@ -342,6 +342,7 @@ class PreparedPolygons:
         return len(self.ids)
 
     def parts_of(self, feature: int) -> np.ndarray:
+        """Indices of the polygon parts that belong to ``feature``."""
         return np.flatnonzero(self.owners == feature)
 
     def parts_overlapping(self, box: tuple[float, float, float, float]) -> np.ndarray:

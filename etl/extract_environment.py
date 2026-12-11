@@ -151,6 +151,11 @@ def ree_requests() -> list[dict]:
 
 
 def extract_ree(force: bool = False) -> None:
+    """Download the REE answers (generation by technology and emissions) that are not in the raw zone yet.
+
+    With ``force`` every answer is downloaded again. REE prepares each answer on request, so the
+    requests are spaced out.
+    """
     planned = ree_requests()
     missing = [item for item in planned if force or not item["path"].exists()]
     if not missing:
@@ -173,6 +178,7 @@ def extract_ree(force: bool = False) -> None:
 
 
 def extract_protected_areas(force: bool = False) -> None:
+    """Download the Natura 2000 sites and the protected natural areas from MITECO, unless cached."""
     for name, url, params, path in (
         ("Natura 2000 sites", NATURA_URL, NATURA_PARAMS, RAW_NATURA_PATH),
         ("protected natural areas", PROTECTED_URL, PROTECTED_PARAMS, RAW_PROTECTED_PATH),
@@ -187,6 +193,7 @@ def extract_protected_areas(force: bool = False) -> None:
 
 
 def extract(force: bool = False) -> None:
+    """Download every raw file of the step: the protected areas and the REE generation and emissions."""
     extract_protected_areas(force=force)
     extract_ree(force=force)
 
@@ -287,6 +294,7 @@ def _read(path: Path) -> pd.DataFrame:
 
 
 def regional_generation(raw_dir: Path = RAW_REE_DIR) -> pd.DataFrame:
+    """Yearly generation by technology of every region, from the cached REE answers."""
     frames = []
     for start, end in annual_windows():
         for region_code in REE_REGIONS:
@@ -297,6 +305,7 @@ def regional_generation(raw_dir: Path = RAW_REE_DIR) -> pd.DataFrame:
 
 
 def national_emissions(raw_dir: Path = RAW_REE_DIR) -> pd.DataFrame:
+    """Yearly national CO2-equivalent emissions by technology, from the cached REE answers."""
     frames = []
     for start, end in annual_windows():
         path = raw_dir / EMISSIONS_WIDGET.replace("/", "_") / f"{NATIONAL_SCOPE}_{start}_{end}_year.json"
@@ -360,6 +369,12 @@ def transform(
     raw_ree_dir: Path = RAW_REE_DIR,
     check_totals: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Environmental indicators per municipality and carbon intensity per region and year.
+
+    Measures the share of each municipality covered by Natura 2000 and by protected natural areas
+    and the distance to the nearest site, and applies national emission factors per technology to
+    the regional generation. Both tables are validated before they are returned.
+    """
     for path in (geojson_path, geography_path):
         if not path.exists():
             raise FileNotFoundError(f"{path} not found. Run the GISCO geography step first.")
@@ -468,6 +483,10 @@ def validate(
 
 
 def load(environment: pd.DataFrame, intensity: pd.DataFrame) -> tuple[Path, Path]:
+    """Save the environmental indicators and the regional carbon intensity in the processed zone.
+
+    Returns the paths of both files.
+    """
     return write_parquet(environment, ENVIRONMENT_OUTPUT_PATH), write_parquet(intensity, EMISSIONS_OUTPUT_PATH)
 
 

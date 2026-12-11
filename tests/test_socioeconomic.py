@@ -38,7 +38,7 @@ class _FakeResponse:
     def __init__(self, lines: list[bytes]) -> None:
         self._lines = lines
 
-    def __enter__(self) -> "_FakeResponse":
+    def __enter__(self):
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -130,7 +130,7 @@ def test_population_structure_and_education(tmp_path: Path, monkeypatch: pytest.
         "28079 Madrid;;;Población;2024;3.400.000",  # not kept
     ])
     education_path = tmp_path / "education.csv"
-    education_path.write_text("\n".join([
+    education_rows = [
         "Nacionalidad (española/extranjera);Total Nacional;Municipios;Sexo;Nivel de estudios (grado);Unidades de medida;Total",
         "TOTAL;Total Nacional;;Ambos sexos;TOTAL;Personas;47.400.798",
         "TOTAL;Total Nacional;28079 Madrid;Ambos sexos;TOTAL;Personas;1.000",
@@ -140,7 +140,8 @@ def test_population_structure_and_education(tmp_path: Path, monkeypatch: pytest.
         "TOTAL;Total Nacional;28079 Madrid;Ambos sexos;Segunda etapa de Educación Secundaria y Educación Postsecundaria no Superior;Personas;225",
         "TOTAL;Total Nacional;28079 Madrid;Ambos sexos;Educación Superior;Personas;405",
         "TOTAL;Total Nacional;28079 Madrid;Hombres;Educación Superior;Personas;200",  # not kept
-    ]) + "\n", encoding="utf-8")
+    ]
+    education_path.write_text("\n".join(education_rows) + "\n", encoding="utf-8")
 
     population, schooling = structure.transform(structure_path, education_path, master_codes=MASTER)
     madrid = population.set_index(["municipality_code", "year"]).loc[("28079", 2024)]

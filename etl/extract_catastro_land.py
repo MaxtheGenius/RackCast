@@ -178,6 +178,7 @@ def validate(result: pd.DataFrame, master_codes: set[str]) -> None:
 
 
 def load(result: pd.DataFrame) -> Path:
+    """Save the table in the processed zone of the Data Lake and return the file's path."""
     return write_parquet(result, OUTPUT_PATH)
 
 

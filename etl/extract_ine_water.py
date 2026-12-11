@@ -19,14 +19,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import unicodedata
 from pathlib import Path
 
 import pandas as pd
 
 from etl.config import PROCESSED_DIR, RAW_DIR, REFERENCE_YEAR
 from etl.reference import REGIONS
-from etl.utils import download_file, get_logger, write_parquet
+from etl.utils import ascii_text, download_file, get_logger, write_parquet
 
 SOURCE_URL = "https://www.ine.es/jaxi/files/tpx/es/csv_bdsc/48779.csv"
 RAW_PATH = RAW_DIR / "ine" / "water_supply_48779.csv"
@@ -50,7 +49,7 @@ logger = get_logger("ine_water")
 
 def _key(name: str) -> str:
     """Comparable form of a region name: no accents, case or spacing differences."""
-    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    plain = ascii_text(name).lower()
     return " ".join(plain.replace("-", " ").split())
 
 
@@ -120,6 +119,7 @@ def validate(supply: pd.DataFrame) -> None:
 
 
 def load(supply: pd.DataFrame) -> Path:
+    """Save the table in the processed zone of the Data Lake and return the file's path."""
     return write_parquet(supply, OUTPUT_PATH)
 
 

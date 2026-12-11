@@ -28,14 +28,13 @@ from __future__ import annotations
 
 import argparse
 import io
-import unicodedata
 from pathlib import Path
 
 import pandas as pd
 import requests
 
 from etl.config import PROCESSED_DIR, RAW_DIR, REFERENCE_YEAR
-from etl.utils import download_file, get_logger, parse_spanish_number, write_parquet
+from etl.utils import ascii_text, download_file, get_logger, parse_spanish_number, write_parquet
 
 BASE_URL = "https://sede.sepe.gob.es/es/portaltrabaja/resources/sede/datos_abiertos/datos/Paro_por_municipios_{year}_csv.csv"
 FIRST_YEAR = 2016
@@ -68,6 +67,10 @@ def years(reference_year: int = REFERENCE_YEAR) -> range:
 
 
 def extract(reference_year: int = REFERENCE_YEAR, force: bool = False) -> None:
+    """Download the monthly registered unemployment of every complete year before ``reference_year``.
+
+    If the server refuses a download, the error explains how to save the file by hand.
+    """
     for year in years(reference_year):
         url, path = BASE_URL.format(year=year), RAW_SEPE_DIR / f"unemployment_{year}.csv"
         try:
@@ -85,7 +88,7 @@ def extract(reference_year: int = REFERENCE_YEAR, force: bool = False) -> None:
 
 
 def _key(name: str) -> str:
-    text = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode()
+    text = ascii_text(name)
     return " ".join(text.lower().split())
 
 
@@ -142,6 +145,7 @@ def yearly(monthly: pd.DataFrame, year: int) -> pd.DataFrame:
 def transform(
     raw_dir: Path = RAW_SEPE_DIR, reference_year: int = REFERENCE_YEAR, master_codes: set[str] | None = None
 ) -> pd.DataFrame:
+    """Yearly registered unemployment of the municipalities of the master list, validated."""
     if master_codes is None:
         master_codes = set(pd.read_parquet(MASTER_PATH, columns=["municipality_code"])["municipality_code"])
     frames = []
@@ -158,6 +162,11 @@ def transform(
 
 
 def validate(result: pd.DataFrame) -> None:
+    """Raise ``ValueError`` unless the data is complete and plausible.
+
+    The latest year must have a full year of data for ``MIN_MUNICIPALITIES`` municipalities, no
+    municipality may have more than 12 months, and the national total must lie in ``NATIONAL_RANGE``.
+    """
     errors = []
     latest_year = int(result["year"].max())
     latest = result[result["year"] == latest_year]
@@ -186,6 +195,7 @@ def validate(result: pd.DataFrame) -> None:
 
 
 def load(result: pd.DataFrame) -> Path:
+    """Save the table in the processed zone of the Data Lake and return the file's path."""
     return write_parquet(result, OUTPUT_PATH)
 
 

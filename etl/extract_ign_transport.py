@@ -284,6 +284,7 @@ def validate(transport: pd.DataFrame, road_sections: int, airport_frame: pd.Data
 
 
 def load(transport: pd.DataFrame) -> Path:
+    """Save the table in the processed zone of the Data Lake and return the file's path."""
     return write_parquet(transport, OUTPUT_PATH)
 
 

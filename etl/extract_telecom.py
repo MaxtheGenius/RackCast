@@ -365,6 +365,10 @@ def validate(coverage_frame: pd.DataFrame, telecom: pd.DataFrame, railway_sectio
 
 
 def load(coverage_frame: pd.DataFrame, telecom: pd.DataFrame) -> Path:
+    """Save the broadband coverage and the telecommunications indicators in the processed zone.
+
+    Returns the path of the telecommunications indicators.
+    """
     write_parquet(coverage_frame, COVERAGE_OUTPUT_PATH)
     return write_parquet(telecom, OUTPUT_PATH)
 

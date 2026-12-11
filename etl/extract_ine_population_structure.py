@@ -72,6 +72,9 @@ logger = get_logger("ine_population_structure")
 
 
 def extract(force: bool = False) -> None:
+    """Download the municipal rows of the INE household income atlas (population structure) and the
+    2021 census table of education levels, unless cached.
+    """
     download_filtered_lines(STRUCTURE_URL, RAW_STRUCTURE_PATH, lambda line: bool(ADRH_MUNICIPAL_ROW.match(line)), force=force)
     download_file(EDUCATION_URL, RAW_EDUCATION_PATH, force=force)
 
@@ -121,6 +124,10 @@ def transform(
     education_path: Path = RAW_EDUCATION_PATH,
     master_codes: set[str] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Yearly population structure and 2021 education levels of the municipalities of the master list.
+
+    Rows without any indicator are dropped and both tables are validated.
+    """
     if master_codes is None:
         master_codes = set(pd.read_parquet(MASTER_PATH, columns=["municipality_code"])["municipality_code"])
     population = structure(structure_path)
@@ -168,6 +175,10 @@ def validate(population: pd.DataFrame, schooling: pd.DataFrame) -> None:
 
 
 def load(population: pd.DataFrame, schooling: pd.DataFrame) -> Path:
+    """Save the education and the population structure tables in the processed zone.
+
+    Returns the path of the population structure table.
+    """
     write_parquet(schooling, EDUCATION_OUTPUT_PATH)
     return write_parquet(population, STRUCTURE_OUTPUT_PATH)
 

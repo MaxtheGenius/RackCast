@@ -1,0 +1,4 @@
+# Lint settings of RackCast: `ruff check .` must pass on the whole repository.
+# The code is not reformatted with `ruff format`; lines may reach 120 characters.
+line-length = 120
+target-version = "py310"

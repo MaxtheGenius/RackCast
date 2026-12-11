@@ -351,6 +351,10 @@ def load_tables(warehouse_path: Path = WAREHOUSE_PATH) -> dict[str, pd.DataFrame
 
 
 def to_model_scale(values: np.ndarray, transform: str) -> np.ndarray:
+    """Values on the scale the models work on: log for positive series, logit for shares in percent.
+
+    Raises ``ValueError`` when a value cannot be transformed.
+    """
     values = np.asarray(values, dtype=float)
     if transform == "log":
         if (values <= 0).any():
@@ -367,6 +371,7 @@ def to_model_scale(values: np.ndarray, transform: str) -> np.ndarray:
 
 
 def from_model_scale(values: np.ndarray, transform: str) -> np.ndarray:
+    """The inverse of ``to_model_scale``: back from the model scale to the original units."""
     values = np.asarray(values, dtype=float)
     if transform == "log":
         return np.exp(values)
@@ -385,6 +390,11 @@ def from_model_scale(values: np.ndarray, transform: str) -> np.ndarray:
 
 @dataclass
 class MethodForecast:
+    """A method's forecast of one series.
+
+    ``point`` is the forecast, ``paths`` the simulated paths behind its
+    intervals and ``specification`` the fitted model.
+    """
     point: np.ndarray  # (horizon,)
     paths: np.ndarray  # (n_paths, horizon)
     specification: str
@@ -829,6 +839,13 @@ def build_forecasts(series: dict[str, pd.DataFrame], groups: list[SeriesGroup] =
 
 
 def validate(table: pd.DataFrame, accuracy: pd.DataFrame, series: dict[str, pd.DataFrame]) -> None:
+    """Raise ``ValueError`` unless the forecasts are complete and consistent.
+
+    Every series must cover the horizon at each frequency, the intervals must contain the forecast,
+    nothing may be negative, shares must stay within 0-100 %, the regions must add up to Spain, the
+    first forecast year must stay close to the last observed one, and the national demand must be
+    forecast by a working statistical model within ``MAX_DEMAND_MAPE_PCT``.
+    """
     errors = []
 
     for group in GROUPS:
@@ -921,6 +938,7 @@ def summary(table: pd.DataFrame, accuracy: pd.DataFrame) -> dict:
 
 
 def save_artifacts(report: dict, accuracy: pd.DataFrame) -> None:
+    """Write the forecast metrics (JSON) and the backtest of every method (CSV) to ``models/artifacts``."""
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     (ARTIFACTS_DIR / "forecast_metrics.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8"
@@ -942,6 +960,12 @@ def load_into_warehouse(table: pd.DataFrame, accuracy: pd.DataFrame, warehouse_p
 
 
 def run(warehouse_path: Path = WAREHOUSE_PATH) -> pd.DataFrame:
+    """Forecast every series group, validate the result and store it.
+
+    Reads the observed series from the warehouse, selects a method per group by backtesting, writes
+    the forecasts and the backtest to the processed zone and the warehouse, and logs the headlines.
+    Returns the forecast table.
+    """
     series = prepare_series(load_tables(warehouse_path))
     table, accuracy = build_forecasts(series)
     validate(table, accuracy, series)

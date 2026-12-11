@@ -91,4 +91,5 @@ def save_json(data: dict | list, path: Path) -> Path:
 
 
 def load_json(path: Path) -> Any:
+    """Read a JSON file saved in the raw zone."""
     return json.loads(path.read_text(encoding="utf-8"))

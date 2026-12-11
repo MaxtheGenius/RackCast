@@ -33,7 +33,6 @@ from __future__ import annotations
 import argparse
 import json
 import time
-import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -42,7 +41,7 @@ import requests
 
 from etl.config import HTTP_RETRIES, PROCESSED_DIR, RAW_DIR, REFERENCE_YEAR
 from etl.geo import haversine_km, locate_points, nearest_distance_km
-from etl.utils import download_file, get_logger, write_parquet
+from etl.utils import ascii_text, download_file, get_logger, write_parquet
 
 REE_NODES_URL = "https://www.ree.es/sites/default/files/12_CLIENTES/Documentos/UmbralesWSCR_NudosRdT.xlsx"
 OVERPASS_ENDPOINTS = [
@@ -75,11 +74,11 @@ TRANSMISSION_MIN_KV = 220
 # OSM substation types that do not give access to the public grid.
 EXCLUDED_TYPES = {"generation", "converter", "traction", "industrial", "minor_distribution", "transition", "compensation"}
 # Words that do not identify a substation ("Subestación eléctrica de ...").
-NAME_STOPWORDS = set(
-    "SUBESTACION SUBESTACIONES SUBESTACIO SUBESTACAO SUBSTACION ELECTRICA ELECTRICO "
-    "TRANSFORMADORA TRANSFORMACION CENTRAL DE DEL DELS LA LAS LOS EL ELS LES SE SET ST "
-    "STR REE KV CT CN ET NUDO".split()
-)
+NAME_STOPWORDS = {
+    "SUBESTACION", "SUBESTACIONES", "SUBESTACIO", "SUBESTACAO", "SUBSTACION", "ELECTRICA", "ELECTRICO",
+    "TRANSFORMADORA", "TRANSFORMACION", "CENTRAL", "DE", "DEL", "DELS", "LA", "LAS", "LOS", "EL", "ELS", "LES",
+    "SE", "SET", "ST", "STR", "REE", "KV", "CT", "CN", "ET", "NUDO",
+}
 RADIUS_KM = 25
 # Expected size of the network and minimum share of REE nodes found in OSM.
 SUBSTATION_COUNT_RANGE = (400, 2500)
@@ -147,7 +146,7 @@ def name_tokens(name: str) -> frozenset[str]:
 
     "Subestación eléctrica de L'Espluga 400 kV" -> {"ESPLUGA"}.
     """
-    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().upper()
+    plain = ascii_text(name).upper()
     words = "".join(character if character.isalnum() else " " for character in plain).split()
     return frozenset(
         word
@@ -223,8 +222,9 @@ def match_ree_nodes(substations: pd.DataFrame, nodes: pd.DataFrame) -> tuple[pd.
         node_tokens = name_tokens(node.node_name)
         if not node_tokens:
             continue
+        voltage = node.voltage_kv
         hits = substations.index[
-            tokens.map(node_tokens.issubset) & substations["voltages_kv"].map(lambda kv: node.voltage_kv in kv)
+            tokens.map(node_tokens.issubset) & substations["voltages_kv"].map(lambda kv, voltage=voltage: voltage in kv)
         ]
         found += bool(len(hits))
         for index in hits:

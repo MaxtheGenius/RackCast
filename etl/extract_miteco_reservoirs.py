@@ -298,6 +298,10 @@ def transform(
 
 
 def load(reservoirs: pd.DataFrame, water: pd.DataFrame, access: pd.DataFrame) -> tuple[Path, Path, Path]:
+    """Save the reservoirs, the yearly water indicators and the reservoir access per municipality.
+
+    Returns the paths of the three files.
+    """
     return (
         write_parquet(reservoirs, RESERVOIRS_OUTPUT_PATH),
         write_parquet(water, OUTPUT_PATH),

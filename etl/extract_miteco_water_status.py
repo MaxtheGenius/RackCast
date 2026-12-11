@@ -288,6 +288,7 @@ def transform(
 
 
 def load(status: pd.DataFrame) -> Path:
+    """Save the table in the processed zone of the Data Lake and return the file's path."""
     return write_parquet(status, OUTPUT_PATH)
 
 

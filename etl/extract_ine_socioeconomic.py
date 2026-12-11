@@ -113,6 +113,7 @@ def _long_table(path: Path, area_column: int, label_column: int, labels: dict[st
 
 
 def wide(long: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
+    """Pivot a long table (one row per municipality, year and indicator) to one column per indicator."""
     frame = long.pivot_table(index=["municipality_code", "year"], columns="column", values="value", aggfunc="first")
     frame = frame.reindex(columns=columns).reset_index()
     frame.columns.name = None
@@ -124,6 +125,12 @@ def transform(
     companies_path: Path = RAW_COMPANIES_PATH,
     master_codes: set[str] | None = None,
 ) -> pd.DataFrame:
+    """Income per person and household and active companies, per municipality and year.
+
+    Merges the income atlas and the business directory, keeps the municipalities of the master
+    list (dropping merged or dissolved ones) and the rows with at least one value, and validates
+    the result.
+    """
     income = wide(_long_table(income_path, 0, 3, INCOME_INDICATORS), list(INCOME_INDICATORS.values()))
     companies = wide(_long_table(companies_path, 2, 3, COMPANY_GROUPS), list(COMPANY_GROUPS.values()))
     for column in COMPANY_GROUPS.values():
@@ -182,6 +189,7 @@ def validate(result: pd.DataFrame) -> None:
 
 
 def load(result: pd.DataFrame) -> Path:
+    """Save the table in the processed zone of the Data Lake and return the file's path."""
     return write_parquet(result, OUTPUT_PATH)
 
 
