@@ -147,6 +147,7 @@ def data_center_counts(fac: list[dict], municipalities: dict) -> pd.Series:
 
 
 def load_counts(fac_path: Path = RAW_FACILITIES_PATH, geojson_path: Path = GEOJSON_PATH) -> pd.Series:
+    """Data centers per municipality: the PeeringDB facilities located inside each municipal boundary."""
     for path in (fac_path, geojson_path):
         if not path.exists():
             raise FileNotFoundError(f"{path} not found. Run python -m etl.run_pipeline first.")
@@ -196,6 +197,7 @@ def domain_scores(features: pd.DataFrame) -> pd.DataFrame:
 
 
 def suitability_score(scores: pd.DataFrame) -> pd.Series:
+    """The weighted mean of the domain scores (``DOMAIN_WEIGHTS``), rounded to two decimals."""
     total = sum(DOMAIN_WEIGHTS.values())
     weighted = sum(scores[f"{domain}_score"] * weight for domain, weight in DOMAIN_WEIGHTS.items())
     return (weighted / total).round(2)
@@ -207,9 +209,27 @@ def suitability_score(scores: pd.DataFrame) -> pd.Series:
 
 
 def make_lightgbm(params: dict | None = None):
+    """A LightGBM classifier with the given parameters (``LIGHTGBM_PARAMS`` by default)."""
     from lightgbm import LGBMClassifier
 
     return LGBMClassifier(**(params or LIGHTGBM_PARAMS))
+
+
+def l1_logistic_regression(c: float):
+    """A lasso (L1) logistic regression with the liblinear solver, on every supported scikit-learn.
+
+    scikit-learn 1.8 selects the L1 penalty with ``l1_ratio=1.0`` and
+    deprecates ``penalty``; earlier versions (the last ones for Python
+    3.10) ignore ``l1_ratio`` unless the penalty is elastic net, and would
+    silently fit a dense L2 model instead.
+    """
+    import sklearn
+    from sklearn.linear_model import LogisticRegression
+
+    major, minor = (int(part) for part in sklearn.__version__.split(".")[:2])
+    if (major, minor) >= (1, 8):
+        return LogisticRegression(C=c, l1_ratio=1.0, solver="liblinear", max_iter=5000)
+    return LogisticRegression(C=c, penalty="l1", solver="liblinear", max_iter=5000)
 
 
 class SparseLogisticModel:
@@ -227,8 +247,7 @@ class SparseLogisticModel:
         self.c = c
 
     def fit(self, x: pd.DataFrame, y: np.ndarray) -> SparseLogisticModel:
-        from sklearn.linear_model import LogisticRegression
-
+        """Learn the log transforms, medians and standardization, then fit the L1 logistic regression."""
         self.columns = list(x.columns)
         self.log_columns = [
             column for column in self.columns if x[column].min() >= 0 and x[column].skew() > SKEWNESS_FOR_LOG
@@ -238,7 +257,7 @@ class SparseLogisticModel:
         filled = transformed.fillna(self.medians)
         self.means = filled.mean()
         self.scales = filled.std().replace(0, 1).fillna(1)
-        self.model = LogisticRegression(C=self.c, l1_ratio=1.0, solver="liblinear", max_iter=5000)
+        self.model = l1_logistic_regression(self.c)
         self.model.fit(self._standardize(x), y)
         return self
 
@@ -251,9 +270,13 @@ class SparseLogisticModel:
         return (self._log(x).fillna(self.medians) - self.means) / self.scales
 
     def predict_proba(self, x: pd.DataFrame) -> np.ndarray:
+        """Probabilities of hosting no data center and of hosting one."""
         return self.model.predict_proba(self._standardize(x))
 
     def predict(self, x: pd.DataFrame, pred_contrib: bool = False) -> np.ndarray:
+        """Predicted classes or, with ``pred_contrib``, each feature's contribution to the log-odds
+        followed by the intercept (the layout LightGBM uses).
+        """
         if not pred_contrib:
             return self.model.predict(self._standardize(x))
         contributions = self._standardize(x).to_numpy() * self.model.coef_[0]
@@ -459,6 +482,12 @@ def _log_odds(probability: np.ndarray) -> np.ndarray:
 
 
 def validate(table: pd.DataFrame, report: dict) -> None:
+    """Raise ``ValueError`` unless the scores are complete and the model is credible.
+
+    Every score must lie within 0-100, enough municipalities must host a data center, the
+    cross-validated ROC AUC must reach ``MIN_CV_ROC_AUC``, the SHAP values must add up to the
+    model output, and the main hubs (``HUB_CODES``) must rank in the top ``TOP_SHARE_FOR_HUBS``.
+    """
     errors = []
     if table["viability_score"].isna().any() or not table["viability_score"].between(0, 100).all():
         errors.append("viability scores missing or outside 0-100")
@@ -492,6 +521,9 @@ def validate(table: pd.DataFrame, report: dict) -> None:
 
 
 def save_artifacts(model, importance: pd.DataFrame, oof: np.ndarray, table: pd.DataFrame, report: dict) -> None:
+    """Write the model (LightGBM booster or logistic coefficients), its metrics, the feature importance
+    and the out-of-fold predictions to ``models/artifacts``.
+    """
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     for stale in ARTIFACTS_DIR.glob("viability_model.*"):
         stale.unlink()
@@ -533,6 +565,12 @@ def load_into_warehouse(table: pd.DataFrame, drivers: pd.DataFrame, warehouse_pa
 
 
 def run(warehouse_path: Path = WAREHOUSE_PATH) -> pd.DataFrame:
+    """Score every municipality and store the result.
+
+    Loads the indicators from the warehouse, trains and selects the market-fit model, validates the
+    scores, writes them with their SHAP drivers to the processed zone and the warehouse, and logs the
+    most viable municipalities. Returns the score table.
+    """
     features = load_feature_table(warehouse_path)
     save_features(features)
     table, drivers, importance, oof, model, report = score(features, load_counts())
