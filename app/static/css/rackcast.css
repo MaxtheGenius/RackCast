@@ -938,9 +938,10 @@ a.card:hover {
 
 /* -- Hero ------------------------------------------------------------------------ */
 
+/* No z-index here: the next section must paint over the bottom of the hero, so
+   that the configurator (z-index 2) floats across the edge between the two. */
 .hero {
   position: relative;
-  z-index: 2;
   padding: clamp(4rem, 9vw, 7.5rem) 0 0;
   background:
     radial-gradient(55% 70% at 88% 8%, var(--glow-a), transparent 62%),
