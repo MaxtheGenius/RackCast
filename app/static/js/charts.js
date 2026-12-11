@@ -5,19 +5,22 @@
 // marks, a recessive grid, hover read-outs on every mark, and no chart that
 // relies on color alone (series are also named in the card's legend).
 
-import { escape } from "./dom.js";
+import { escape, setHTML } from "./dom.js";
 import { number } from "./format.js";
 import { currentTheme, onThemeChange, tokens } from "./theme.js";
 
+/** Each chart on the page and the function that draws it again. @type {Map<HTMLElement, () => Promise<void>>} */
 const registry = new Map();
 // The draw in progress of each chart: a chart is only purged once its draw has
 // finished, because purging a chart (or a map) mid-draw makes Plotly throw.
+/** @type {WeakMap<HTMLElement, Promise<unknown>>} */
 const pending = new WeakMap();
 
+/** @param {HTMLElement} element */
 function purgeWhenIdle(element) {
   const draw = pending.get(element);
   const purge = () => {
-    if (window.Plotly) window.Plotly.purge(element);
+    if (Plotly) Plotly.purge(element);
   };
   if (draw) draw.then(purge, purge);
   else purge();
@@ -39,25 +42,32 @@ export function clearCharts() {
 
 const CONFIG = { displayModeBar: false, responsive: true, scrollZoom: false };
 
-// plotly.js is large: it is loaded on the first chart, not before the page,
-// so text and figures appear at once and the charts follow.
-let plotlyLoading = null;
+// plotly.js is large: it is loaded with the first chart, not before the page,
+// so text and figures appear at once and the charts follow. The partial bundle
+// built by app/build/build.mjs holds only the traces RackCast draws, and the
+// map traces, which bring MapLibre GL, load with the first map.
+/** @type {Record<"charts" | "maps", string>} */
+const BUNDLES = { charts: "/static/vendor/plotly/charts.js", maps: "/static/vendor/plotly/maps.js" };
+/** @type {Record<string, Promise<any> | undefined>} */
+const loading = {};
+/** @type {any} The plotly.js module, once loaded. */
+let Plotly = null;
 
-/** Load plotly.js once and resolve when it is ready. */
-export function loadPlotly() {
-  if (window.Plotly) return Promise.resolve(window.Plotly);
-  plotlyLoading ??= new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "/vendor/plotly.min.js";
-    script.async = true;
-    script.onload = () => resolve(window.Plotly);
-    script.onerror = () => {
-      plotlyLoading = null;
-      reject(new Error("The charting library could not be loaded."));
-    };
-    document.head.append(script);
-  });
-  return plotlyLoading;
+/**
+ * Load plotly.js once, with the map traces when ``maps`` is set.
+ * @param {{ maps?: boolean }} [options]
+ * @returns {Promise<any>}
+ */
+export function loadPlotly({ maps = false } = {}) {
+  const key = maps ? "maps" : "charts";
+  loading[key] ??= import(BUNDLES[key]).then(
+    (module) => (Plotly = module.default),
+    () => {
+      delete loading[key];
+      throw new Error("The charting library could not be loaded.");
+    },
+  );
+  return loading[key];
 }
 
 // Sizes in a Plotly figure that follow the root font size on large screens.
@@ -65,10 +75,17 @@ const SCALED = new Set(["size", "height", "ticklen", "standoff", "xshift", "yshi
 // Data, not sizes: returned untouched (and never copied, which keeps big GeoJSON fast).
 const DATA_KEYS = new Set(["geojson", "x", "y", "z", "lon", "lat", "locations", "customdata", "text", "style"]);
 
-/** Multiply every size of a figure by ``k`` (fonts, margins, heights, lines, markers). */
+/**
+ * Multiply every size of a figure by ``k`` (fonts, margins, heights, lines, markers).
+ * @param {any} value
+ * @param {number} k
+ * @param {string} [parent]
+ * @returns {any}
+ */
 export function scaleFigure(value, k, parent = "") {
   if (k === 1 || value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map((item) => scaleFigure(item, k, parent));
+  /** @type {Record<string, unknown>} */
   const out = {};
   for (const [key, item] of Object.entries(value)) {
     if (DATA_KEYS.has(key)) {
@@ -83,6 +100,7 @@ export function scaleFigure(value, k, parent = "") {
   return out;
 }
 
+/** @type {number | null} */
 let lastScale = null;
 window.addEventListener("resize", () => {
   const scale = tokens().scale;
@@ -92,13 +110,17 @@ window.addEventListener("resize", () => {
   lastScale = scale;
 });
 
-/** Say inside a chart's box why it could not be drawn; the rest of the page keeps working. */
+/**
+ * Say inside a chart's box why it could not be drawn; the rest of the page keeps working.
+ * @param {HTMLElement} element
+ * @param {unknown} error
+ */
 export function chartFailed(element, error) {
   console.error(error);
   if (!element.isConnected) return;
   element.classList.remove("skeleton");
-  const reason = error?.message || "This chart could not be drawn.";
-  element.innerHTML = `<p class="chart-failed" role="status">${escape(reason)} Reload the page to try again.</p>`;
+  const reason = (error instanceof Error && error.message) || "This chart could not be drawn.";
+  setHTML(element, `<p class="chart-failed" role="status">${escape(reason)} Reload the page to try again.</p>`);
 }
 
 /**
@@ -106,11 +128,17 @@ export function chartFailed(element, error) {
  * A chart that cannot be drawn shows why in its place and resolves to null.
  *
  * Maps are drawn from scratch when the theme changes: MapLibre cannot swap
- * a whole style in place reliably, and a fresh map is just as fast.
+ * a whole style in place reliably, and a fresh map is just as fast. Maps pass
+ * ``maps: true``, which loads the map traces with plotly.js.
+ * @param {HTMLElement} element
+ * @param {(t: Tokens) => Figure} build
+ * @param {Record<string, unknown>} [config]
+ * @param {{ redrawOnTheme?: boolean, afterRender?: (element: any) => void, maps?: boolean }} [options]
+ * @returns {Promise<HTMLElement | null>}
  */
-export async function draw(element, build, config = {}, { redrawOnTheme = false, afterRender } = {}) {
+export async function draw(element, build, config = {}, { redrawOnTheme = false, afterRender, maps = false } = {}) {
   try {
-    await Promise.all([fontsReady, loadPlotly()]);
+    await Promise.all([fontsReady, loadPlotly({ maps })]);
   } catch (error) {
     chartFailed(element, error);
     return null;
@@ -125,11 +153,11 @@ export async function draw(element, build, config = {}, { redrawOnTheme = false,
     const figure = { data: scaleFigure(raw.data, t.scale), layout: scaleFigure(raw.layout, t.scale) };
     const theme = currentTheme();
     if (redrawOnTheme && element.dataset.theme && element.dataset.theme !== theme) {
-      window.Plotly.purge(element);
+      Plotly.purge(element);
       delete element.dataset.bound; // purge also removes the event handlers
     }
     element.dataset.theme = theme;
-    const drawing = window.Plotly.react(element, figure.data, figure.layout, { ...CONFIG, ...config });
+    const drawing = Plotly.react(element, figure.data, figure.layout, { ...CONFIG, ...config });
     pending.set(element, drawing);
     await drawing;
     if (afterRender) afterRender(element);
@@ -145,6 +173,11 @@ export async function draw(element, build, config = {}, { redrawOnTheme = false,
   return element;
 }
 
+/**
+ * A CSS color (hex or rgb) with the given opacity.
+ * @param {string} color
+ * @param {number} alpha
+ */
 export function rgba(color, alpha) {
   const value = color.trim();
   if (value.startsWith("rgba") || value.startsWith("rgb")) {
@@ -157,8 +190,14 @@ export function rgba(color, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** Shared layout: transparent, DM Sans, recessive axes. */
+/**
+ * Shared layout: transparent, DM Sans, recessive axes.
+ * @param {Tokens} t
+ * @param {Record<string, any>} [extra] settings merged into the defaults
+ * @returns {Record<string, any>}
+ */
 export function baseLayout(t, extra = {}) {
+  /** @type {Record<string, any>} */
   const layout = {
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
@@ -202,6 +241,8 @@ export function baseLayout(t, extra = {}) {
  * History as a solid line and the forecast as a dashed median with its 80 %
  * and 95 % bands. The forecast starts from the last observed value, so the two
  * lines read as one continuous series.
+ * @param {HTMLElement} element
+ * @param {{ history: Observed, forecast: Forecast, unit: string, digits?: number, height?: number, tickformat?: string }} series
  */
 export function fanChart(element, { history, forecast, unit, digits = 1, height = 380, tickformat }) {
   return draw(element, (t) => {
@@ -209,6 +250,12 @@ export function fanChart(element, { history, forecast, unit, digits = 1, height 
     const lastX = history.x[history.x.length - 1];
     const lastY = history.y[history.y.length - 1];
     const x = [lastX, ...forecast.x];
+    /**
+     * @param {"lower_80" | "lower_95"} lower
+     * @param {"upper_80" | "upper_95"} upper
+     * @param {number} alpha
+     * @param {string} name
+     */
     const band = (lower, upper, alpha, name) => ({
       x: [...x, ...[...x].reverse()],
       y: [lastY, ...forecast[upper], ...[...forecast[lower]].reverse(), lastY],
@@ -255,7 +302,11 @@ export function fanChart(element, { history, forecast, unit, digits = 1, height 
   });
 }
 
-/** Break a long axis label into lines of about ``width`` characters. */
+/**
+ * Break a long axis label into lines of about ``width`` characters.
+ * @param {string} text
+ * @param {number} width
+ */
 export function wrapLabel(text, width) {
   if (text.length <= width) return text;
   const lines = [""];
@@ -267,13 +318,20 @@ export function wrapLabel(text, width) {
   return lines.join("<br>");
 }
 
-/** Characters that fit beside a bar chart in ``element`` (labels take about 40 %). */
+/**
+ * Characters that fit beside a bar chart in ``element`` (labels take about 40 %).
+ * @param {HTMLElement} element
+ */
 function labelWidth(element) {
   const width = element.clientWidth || 600;
   return width < 420 ? 16 : width < 640 ? 24 : 60;
 }
 
-/** Horizontal bars of one series (scores 0-100, for example). */
+/**
+ * Horizontal bars of one series (scores 0-100, for example).
+ * @param {HTMLElement} element
+ * @param {{ labels: string[], values: number[], max?: number, suffix?: string, height?: number }} series
+ */
 export function barChart(element, { labels, values, max = 100, suffix = "", height }) {
   return draw(element, (t) => ({
     data: [{
@@ -293,7 +351,11 @@ export function barChart(element, { labels, values, max = 100, suffix = "", heig
   }));
 }
 
-/** SHAP contributions: right raises the market fit, left lowers it. */
+/**
+ * SHAP contributions: right raises the market fit, left lowers it.
+ * @param {HTMLElement} element
+ * @param {Driver[]} drivers
+ */
 export function shapChart(element, drivers) {
   const items = [...drivers].reverse();
   return draw(element, (t) => ({
@@ -314,6 +376,12 @@ export function shapChart(element, drivers) {
   }));
 }
 
+/**
+ * A shaded band over the years beyond the forecasts, held at their last value.
+ * @param {Tokens} t
+ * @param {number[]} years
+ * @param {boolean[]} flags true for the held years
+ */
 function extrapolatedShape(t, years, flags) {
   const held = years.filter((_, i) => flags[i]);
   if (!held.length) return { shapes: [], annotations: [] };
@@ -329,11 +397,15 @@ function extrapolatedShape(t, years, flags) {
   };
 }
 
-/** Yearly operating cost with its 80 % price range, and revenue. */
+/**
+ * Yearly operating cost with its 80 % price range, and revenue.
+ * @param {HTMLElement} element
+ * @param {Outlook} outlook
+ */
 export function costChart(element, outlook) {
   return draw(element, (t) => {
     const years = outlook.year;
-    const fixed = (i) => outlook.staff_cost_eur[i] + outlook.other_cost_eur[i] + outlook.network_cost_eur[i];
+    const fixed = (/** @type {number} */ i) => outlook.staff_cost_eur[i] + outlook.other_cost_eur[i] + outlook.network_cost_eur[i];
     const low = years.map((_, i) => (outlook.electricity_cost_low_eur[i] + fixed(i)) / 1e6);
     const high = years.map((_, i) => (outlook.electricity_cost_high_eur[i] + fixed(i)) / 1e6);
     const extra = extrapolatedShape(t, years, outlook.extrapolated);
@@ -366,7 +438,11 @@ export function costChart(element, outlook) {
   });
 }
 
-/** Yearly carbon footprint (after renewable purchases) and indirect emissions. */
+/**
+ * Yearly carbon footprint (after renewable purchases) and indirect emissions.
+ * @param {HTMLElement} element
+ * @param {Outlook} outlook
+ */
 export function emissionsChart(element, outlook) {
   return draw(element, (t) => {
     const years = outlook.year;
@@ -401,7 +477,11 @@ export function emissionsChart(element, outlook) {
   });
 }
 
-/** Backtest error of every candidate method; the selected one in the brand color. */
+/**
+ * Backtest error of every candidate method; the selected one in the brand color.
+ * @param {HTMLElement} element
+ * @param {Accuracy[]} accuracy
+ */
 export function accuracyChart(element, accuracy) {
   const items = [...accuracy].sort((a, b) => b.mape_pct - a.mape_pct);
   return draw(element, (t) => ({
@@ -422,7 +502,11 @@ export function accuracyChart(element, accuracy) {
   }));
 }
 
-/** A compact history-and-forecast line for the overview cards. */
+/**
+ * A compact history-and-forecast line for the overview cards.
+ * @param {HTMLElement} element
+ * @param {{ history: Observed, forecast: Forecast }} series
+ */
 export function sparkline(element, { history, forecast }) {
   return draw(
     element,

@@ -5,9 +5,12 @@ Warehouse:
 
     python -m app
 
-and open http://127.0.0.1:8000. The frontend (``app/static``) is plain
-HTML, CSS and JavaScript; the charts use the plotly.js bundle that ships
-with the Python ``plotly`` package, so the app works without Internet.
+and open http://127.0.0.1:8000. The frontend sources (``app/static``) are
+plain HTML, CSS and JavaScript; the page served is their production build
+(``app/static/dist``, made by ``npm run build``), or the sources themselves
+with ``python -m app --dev``. Everything the browser needs, the partial
+plotly.js bundle included, is served by the application, so it works
+without Internet.
 
 API (all JSON):
 
@@ -27,25 +30,27 @@ served by the application too (``app/static/vendor/swagger-ui``).
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-import plotly
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import services
 from models.simulator import SimulationError
 from models.viability import SUITABILITY_WEIGHT
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-PLOTLY_JS = Path(plotly.__file__).resolve().parent / "package_data" / "plotly.min.js"
+BUILT_PAGE = STATIC_DIR / "dist" / "index.html"
 
 SWAGGER_DIR = "/static/vendor/swagger-ui"
 logger = logging.getLogger("rackcast")
@@ -159,19 +164,59 @@ def api_docs() -> HTMLResponse:
     )
 
 
-@app.get("/vendor/plotly.min.js")
-def plotly_js() -> FileResponse:
-    return FileResponse(PLOTLY_JS, media_type="text/javascript", headers={"Cache-Control": "public, max-age=604800"})
-
-
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon() -> FileResponse:
     return FileResponse(STATIC_DIR / "brand" / "favicon.svg", media_type="image/svg+xml")
 
 
+def page() -> Path:
+    """The page to serve: the production build, or the sources in development mode.
+
+    ``python -m app --dev`` sets ``RACKCAST_DEV`` so that changes to the
+    sources show on reload without a build; without a build the sources are
+    served too.
+    """
+    if os.environ.get("RACKCAST_DEV") == "1" or not BUILT_PAGE.exists():
+        return STATIC_DIR / "index.html"
+    return BUILT_PAGE
+
+
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+    return FileResponse(page(), headers={"Cache-Control": "no-cache"})
+
+
+class StaticCacheHeaders:
+    """Let browsers keep the static files whose name holds a content hash; revalidate the rest.
+
+    The other static files answer 304 Not Modified while they are unchanged,
+    so a reload always shows the current sources in development mode. A plain
+    ASGI middleware, so that requests the browser cancels end quietly.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if scope["type"] != "http" or not path.startswith("/static/"):
+            await self.app(scope, receive, send)
+            return
+        hashed = (path.startswith("/static/dist/") and not path.endswith(".html")) or path.startswith(
+            "/static/vendor/plotly/shared-"
+        )
+
+        async def send_with_cache_headers(message: Message) -> None:
+            if message["type"] == "http.response.start" and message["status"] == 200:
+                MutableHeaders(scope=message)["Cache-Control"] = (
+                    "public, max-age=31536000, immutable" if hashed else "no-cache"
+                )
+            await send(message)
+
+        await self.app(scope, receive, send_with_cache_headers)
+
+
+app.add_middleware(StaticCacheHeaders)
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

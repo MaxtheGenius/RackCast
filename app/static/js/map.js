@@ -5,9 +5,13 @@ import { get } from "./api.js";
 import { chartFailed, draw } from "./charts.js";
 import { currentTheme } from "./theme.js";
 
+/** @type {Promise<any> | null} */
 let boundaries = null;
 
-/** The municipal boundaries, downloaded once per session. */
+/**
+ * The municipal boundaries (GeoJSON), downloaded once per session.
+ * @returns {Promise<any>}
+ */
 export function loadBoundaries() {
   boundaries ??= fetch("/api/geo/municipalities").then((response) => {
     if (!response.ok) throw new Error("The municipal boundaries could not be loaded.");
@@ -16,11 +20,16 @@ export function loadBoundaries() {
   return boundaries;
 }
 
+/** @type {Map<string, Municipality> | null} */
 let names = null;
 
-/** Municipality names by code, for the map read-outs. */
+/**
+ * Municipality names by code, for the map read-outs.
+ * @returns {Promise<Map<string, Municipality>>}
+ */
 export async function municipalityNames() {
   if (!names) {
+    /** @type {Municipality[]} */
     const index = await get("/api/municipalities");
     names = new Map(index.map((item) => [item.code, item]));
   }
@@ -30,12 +39,17 @@ export async function municipalityNames() {
 // Peninsula, Balearic Islands, Ceuta, Melilla and the Canary inset.
 const BOUNDS = { west: -13.3, east: 4.6, south: 34.0, north: 44.0 };
 
+/** @param {number} lat */
 function mercatorY(lat) {
   const radians = (lat * Math.PI) / 180;
   return Math.log(Math.tan(Math.PI / 4 + radians / 2));
 }
 
-/** Center and zoom that fit Spain in a box of ``width`` × ``height`` pixels. */
+/**
+ * Center and zoom that fit Spain in a box of ``width`` × ``height`` pixels.
+ * @param {number} width
+ * @param {number} height
+ */
 export function fitSpain(width, height) {
   const lonZoom = Math.log2((width * 360) / (512 * (BOUNDS.east - BOUNDS.west)));
   const latZoom = Math.log2((height * 2 * Math.PI) / (512 * (mercatorY(BOUNDS.north) - mercatorY(BOUNDS.south))));
@@ -44,9 +58,13 @@ export function fitSpain(width, height) {
   return { center: { lon: (BOUNDS.west + BOUNDS.east) / 2, lat }, zoom: Math.min(lonZoom, latZoom) - 0.08 };
 }
 
-/** Center of the bounding box of a municipality, for its marker. */
+/**
+ * Center of the bounding box of a municipality, for its marker.
+ * @param {any} geo the boundaries (GeoJSON feature collection of multipolygons)
+ * @param {string} code
+ */
 function centerOf(geo, code) {
-  const feature = geo.features.find((item) => item.id === code);
+  const feature = geo.features.find((/** @type {{ id: string }} */ item) => item.id === code);
   if (!feature) return null;
   let west = Infinity;
   let east = -Infinity;
@@ -67,8 +85,13 @@ function centerOf(geo, code) {
 // style with the one it holds as JSON, and MapLibre adds fields to the style it
 // is given: a fresh object would never compare equal, and Plotly would reload
 // the style on every update (which MapLibre reports as "Map error").
+/** @type {Map<string, object>} */
 const styles = new Map();
 
+/**
+ * The background-only map style of the current theme (no tiles).
+ * @param {string} background
+ */
 function mapStyle(background) {
   const key = `${currentTheme()}:${background}`;
   if (!styles.has(key)) {
@@ -82,32 +105,33 @@ function mapStyle(background) {
   return styles.get(key);
 }
 
+/**
+ * The sequential color ramp of the viability scores.
+ * @param {Tokens} t
+ */
 function ramp(t) {
   return [[0, t.mapLow], [0.5, t.mapMid], [1, t.mapHigh]];
 }
 
+/**
+ * The ``q`` quantile of the values that are not missing.
+ * @param {(number | null | undefined)[]} values
+ * @param {number} q
+ */
 function quantile(values, q) {
-  const sorted = values.filter((value) => value !== null && value !== undefined).sort((a, b) => a - b);
+  const sorted = /** @type {number[]} */ (values.filter((value) => value !== null && value !== undefined)).sort((a, b) => a - b);
   if (!sorted.length) return 0;
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
 }
 
 /**
- * Draw a choropleth.
- *
+ * Resolve when ``element`` is near the viewport (maps below the fold wait).
  * @param {HTMLElement} element
- * @param {object} options
- * @param {string[]} options.codes      municipalities with a value
- * @param {number[]} options.values     their values (0-100 scores)
- * @param {string[]} [options.muted]    municipalities drawn in a neutral color (failed checks)
- * @param {string}   [options.highlight] municipality outlined
- * @param {string}   [options.label]    name of the value in the read-out
- * @param {function} [options.onSelect] called with the code of a clicked municipality
+ * @returns {Promise<void>}
  */
-/** Resolve when ``element`` is near the viewport (maps below the fold wait). */
 function whenVisible(element) {
   if (element.dataset.seen || !("IntersectionObserver" in window)) return Promise.resolve();
-  return new Promise((resolve) => {
+  return new Promise((/** @type {() => void} */ resolve) => {
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -122,6 +146,19 @@ function whenVisible(element) {
   });
 }
 
+/**
+ * Draw a choropleth.
+ *
+ * @param {HTMLElement} element
+ * @param {object} options
+ * @param {string[]} options.codes      municipalities with a value
+ * @param {number[]} options.values     their values (0-100 scores)
+ * @param {string[]} [options.muted]    municipalities drawn in a neutral color (failed checks)
+ * @param {string}   [options.highlight] municipality outlined
+ * @param {string}   [options.label]    name of the value in the read-out
+ * @param {(code: string) => void} [options.onSelect] called with the code of a clicked municipality
+ * @returns {Promise<{ zmin: number, zmax: number } | null>} the color range, or null when not drawn
+ */
 export async function choropleth(element, { codes, values, muted = [], highlight, label = "Viability", onSelect }) {
   if (!element.querySelector(".main-svg")) element.classList.add("skeleton");
   await whenVisible(element);
@@ -135,10 +172,12 @@ export async function choropleth(element, { codes, values, muted = [], highlight
     return null;
   }
   element.classList.remove("skeleton");
+  /** @type {[number, number][]} */
   const frame = geo.rackcast?.canary_frame || [];
   const zmin = quantile(values, 0.02);
   const zmax = quantile(values, 0.98);
   const marker = highlight ? centerOf(geo, highlight) : null;
+  /** Name and province of a municipality, for the read-out. @param {string} code */
   const describe = (code) => {
     const item = index.get(code);
     return item ? [item.name, item.province] : [code, ""];
@@ -146,6 +185,7 @@ export async function choropleth(element, { codes, values, muted = [], highlight
 
   await draw(element, (t) => {
     const fit = fitSpain(element.clientWidth || 800, element.clientHeight || 560);
+    /** @type {Record<string, any>[]} */
     const data = [];
     if (muted.length) {
       data.push({
@@ -173,7 +213,7 @@ export async function choropleth(element, { codes, values, muted = [], highlight
     }
     if (marker) {
       // A ring marks the highlighted municipality even when it is tiny on the map.
-      const [name, province] = describe(highlight);
+      const [name, province] = describe(/** @type {string} */ (highlight));
       data.push({
         type: "scattermap", mode: "markers", lon: [marker.lon], lat: [marker.lat],
         marker: { size: 22, color: t.ink, opacity: 0.25 }, hoverinfo: "skip",
@@ -205,13 +245,17 @@ export async function choropleth(element, { codes, values, muted = [], highlight
         },
       },
     };
-  }, {}, { redrawOnTheme: true, afterRender: bindClicks });
+  }, {}, { redrawOnTheme: true, afterRender: bindClicks, maps: true });
   return { zmin, zmax };
 
+  /**
+   * Open the municipality that is clicked (once per drawn map).
+   * @param {any} target the chart element, with Plotly's event methods
+   */
   function bindClicks(target) {
     if (!onSelect || target.dataset.bound) return;
     target.dataset.bound = "true";
-    target.on("plotly_click", (event) => {
+    target.on("plotly_click", (/** @type {{ points?: { location?: string }[] }} */ event) => {
       const point = event.points && event.points[0];
       if (point && point.location) onSelect(point.location);
     });

@@ -1,0 +1,16 @@
+{
+  "plotly.js": "4.1.1",
+  "traces": [
+    "scatter",
+    "bar",
+    "choroplethmap",
+    "scattermap"
+  ],
+  "bytes": {
+    "charts.js": 64,
+    "maps.js.LEGAL.txt": 251,
+    "maps.js": 1812616,
+    "shared-ISP4R4Y5.js.LEGAL.txt": 358,
+    "shared-ISP4R4Y5.js": 1224602
+  }
+}

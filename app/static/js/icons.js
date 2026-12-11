@@ -1,6 +1,7 @@
 // Line icons drawn on a 24 px grid with a 1.75 px stroke, so they share one
 // visual weight (similarity) with the outlined logo.
 
+/** @type {Record<string, string>} */
 const paths = {
   energy: '<path d="M13 2.5 5.5 13.5h6l-1 8 8-11.5h-6l.5-7.5Z"/>',
   connectivity: '<path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8 15.5a5.6 5.6 0 0 1 8 0"/><path d="M2 9.3a14.2 14.2 0 0 1 20 0"/><circle cx="12" cy="19" r="1.4"/>',
@@ -18,7 +19,11 @@ const paths = {
   server: '<rect x="4" y="3.5" width="16" height="7" rx="1.6"/><rect x="4" y="13.5" width="16" height="7" rx="1.6"/><path d="M8 7h.01M8 17h.01M12 7h5M12 17h5"/>',
 };
 
-/** Inline SVG markup of an icon (decorative: hidden from assistive technology). */
+/**
+ * Inline SVG markup of an icon (decorative: hidden from assistive technology).
+ * @param {string} name
+ * @param {string} [className]
+ */
 export function icon(name, className = "") {
   return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
 }

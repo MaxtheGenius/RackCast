@@ -244,6 +244,19 @@ select {
   color: var(--on-accent);
 }
 
+/* The logo symbols take the theme's logo colors (the <use> copies follow them). */
+.logo-ink {
+  fill: var(--logo-ink);
+}
+
+.logo-accent {
+  fill: var(--logo-accent);
+}
+
+.logo-stroke {
+  stroke: var(--logo-ink);
+}
+
 .sprite {
   position: absolute;
   width: 0;
@@ -314,6 +327,10 @@ select {
   justify-items: center;
 }
 
+.section-head--flush {
+  margin: var(--space-5) 0 0;
+}
+
 .section-head--split {
   max-width: none;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -352,6 +369,22 @@ select {
 .stack {
   display: grid;
   gap: var(--space-4);
+}
+
+.stack--xs {
+  gap: var(--space-1);
+}
+
+.stack--sm {
+  gap: var(--space-3);
+}
+
+.stack--md {
+  gap: 1.25rem;
+}
+
+.stack--lg {
+  gap: var(--space-5);
 }
 
 .row {
@@ -771,6 +804,10 @@ select {
   gap: var(--space-4);
 }
 
+.card-head--center {
+  align-items: center;
+}
+
 .card-head .caption {
   margin-top: 0.25rem;
 }
@@ -815,6 +852,10 @@ a.card:hover {
   line-height: 1;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+}
+
+.stat-value--md {
+  font-size: 1.75rem;
 }
 
 .stat-value small {
@@ -1021,6 +1062,35 @@ a.card:hover {
   fill: var(--logo-accent);
 }
 
+/* The bars of the hero mark grow one after the other. */
+.rack-delay-100 {
+  animation-delay: 0.1s;
+}
+
+.rack-delay-250 {
+  animation-delay: 0.25s;
+}
+
+.rack-delay-350 {
+  animation-delay: 0.35s;
+}
+
+.rack-delay-450 {
+  animation-delay: 0.45s;
+}
+
+.rack-delay-500 {
+  animation-delay: 0.5s;
+}
+
+.rack-delay-600 {
+  animation-delay: 0.6s;
+}
+
+.rack-delay-750 {
+  animation-delay: 0.75s;
+}
+
 .rack-dot {
   fill: var(--logo-accent);
   transform-box: fill-box;
@@ -1159,23 +1229,52 @@ a.card:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.meter-track {
+.meter span {
+  justify-self: end;
+}
+
+/* A native <meter>: the track is the element, the value its bar (one rule per engine). */
+.meter meter {
+  display: block;
+  width: 100%;
   height: 0.375rem;
+  border: 0;
   border-radius: var(--radius-pill);
   background: var(--glass-strong);
   overflow: hidden;
+  appearance: none;
 }
 
-.meter-fill {
+.meter meter::-webkit-meter-inner-element {
   display: block;
-  height: 100%;
-  border-radius: inherit;
+}
+
+.meter meter::-webkit-meter-bar {
+  height: 0.375rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--glass-strong);
+}
+
+.meter meter::-webkit-meter-optimum-value,
+.meter meter::-webkit-meter-suboptimum-value,
+.meter meter::-webkit-meter-even-less-good-value {
+  border-radius: var(--radius-pill);
+  background: var(--chart-primary);
+}
+
+.meter meter::-moz-meter-bar {
+  border-radius: var(--radius-pill);
   background: var(--chart-primary);
 }
 
 .table-wrap {
   overflow-x: auto;
   margin: 0 calc(-1 * var(--space-2));
+}
+
+.table-wrap--scroll {
+  max-height: 26.25rem;
 }
 
 .table {
@@ -1252,6 +1351,98 @@ a.card:hover {
 .table-name {
   display: grid;
   min-width: 9.375rem;
+}
+
+/* The ranking on phones: one card per municipality, the table's columns as labelled rows. */
+.rank-cards {
+  display: none;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rank-card {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.rank-card:hover,
+.rank-card[aria-current="true"] {
+  background: var(--glass);
+}
+
+.rank-card[aria-current="true"] {
+  border-color: var(--line-strong);
+  box-shadow: inset 0.1875rem 0 0 var(--accent-ink);
+}
+
+.rank-card-head {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rank-card-rank {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.rank-card .table-name {
+  min-width: 0;
+}
+
+.rank-card-score {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+
+.rank-card-score .meter {
+  color: var(--ink);
+}
+
+.rank-card-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+
+.rank-card-checks > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.rank-card-meta {
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+
+@media (max-width: 720px) {
+  .ranking-table {
+    display: none;
+  }
+
+  .rank-cards {
+    display: grid;
+  }
 }
 
 .table-name strong {
@@ -1333,6 +1524,10 @@ a.card:hover {
   display: grid;
   gap: 0.5rem;
   min-width: 0;
+}
+
+.field--scope {
+  min-width: 16.25rem;
 }
 
 .field-label {
@@ -1481,6 +1676,10 @@ a.card:hover {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
+}
+
+.segmented--frequency {
+  min-width: 13.75rem;
 }
 
 .segmented button {
@@ -1765,6 +1964,38 @@ main {
   border-radius: 0;
   background: none;
   box-shadow: none;
+}
+
+/* Legend keys, in the colors and line styles of the charts they explain. */
+.legend-swatch .swatch-series-1 {
+  background: var(--chart-series-1);
+}
+
+.legend-swatch .swatch-series-2 {
+  background: var(--chart-series-2);
+}
+
+.legend-swatch .swatch-band,
+.legend-swatch .swatch-band-80,
+.legend-swatch .swatch-band-95 {
+  background: var(--chart-primary);
+  opacity: 0.35;
+}
+
+.legend-swatch .swatch-band-80 {
+  opacity: 0.4;
+}
+
+.legend-swatch .swatch-band-95 {
+  opacity: 0.2;
+}
+
+.legend-swatch--line .swatch-observed {
+  border-color: var(--ink);
+}
+
+.legend-swatch--line .swatch-forecast {
+  border-top: 0.125rem dashed var(--chart-primary);
 }
 
 .sparkline {
@@ -2056,6 +2287,26 @@ main {
   background: linear-gradient(90deg, var(--glass) 0%, var(--glass-strong) 50%, var(--glass) 100%);
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
+}
+
+/* The shapes of the loading page: eyebrow, title, lead paragraph and cards. */
+.skeleton--eyebrow {
+  width: 12rem;
+  height: 0.9rem;
+}
+
+.skeleton--title {
+  width: min(36rem, 80%);
+  height: 3.2rem;
+}
+
+.skeleton--lead {
+  width: min(44rem, 90%);
+  height: 1.1rem;
+}
+
+.skeleton--card {
+  height: 9rem;
 }
 
 @keyframes shimmer {
@@ -2439,6 +2690,31 @@ main {
     min-height: 2.5rem;
     padding: 0 0.875rem;
     font-size: 0.8125rem;
+  }
+
+  /* The forecast values fit a phone: headings wrap, intervals break after the dash. */
+  .table--static th {
+    white-space: normal;
+    letter-spacing: 0.06em;
+  }
+
+  .table--static th,
+  .table--static td {
+    padding-left: 0.375rem;
+    padding-right: 0.375rem;
+  }
+}
+
+/* The narrowest phones give the content of the cards a little more room. */
+@media (max-width: 400px) {
+  .card {
+    padding: 1.125rem;
+  }
+
+  .table--static th,
+  .table--static td {
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
   }
 }
 

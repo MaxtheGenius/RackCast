@@ -7,8 +7,11 @@ skipped until the pipeline has built it.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import re
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -149,6 +152,24 @@ def test_schema_lists_every_data_center_input(client, synthetic) -> None:
 # --------------------------------------------------------------------------
 
 
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "app" / "static"
+
+
+def source_hash() -> str:
+    """Hash of the frontend sources, as ``sourceHash`` in app/build/build.mjs computes it."""
+    files = ["app/static/index.html"]
+    for folder in ("css", "js"):
+        files += sorted(path.relative_to(ROOT).as_posix() for path in (STATIC / folder).rglob("*") if path.is_file())
+    files.append("app/build/build.mjs")
+    digest = hashlib.sha256()
+    for file in files:
+        digest.update(f"{file}\n".encode())
+        digest.update((ROOT / file).read_text(encoding="utf-8").replace("\r\n", "\n").encode())
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
 def test_frontend_files_are_served(client) -> None:
     page = client.get("/")
     assert page.status_code == 200
@@ -158,7 +179,45 @@ def test_frontend_files_are_served(client) -> None:
     assert client.get("/static/css/rackcast.css").status_code == 200
     assert client.get("/static/js/main.js").status_code == 200
     assert client.get("/static/fonts/dm-sans-latin-standard-normal.woff2").status_code == 200
-    assert client.get("/vendor/plotly.min.js").status_code == 200
+    for bundle in ("charts.js", "maps.js"):
+        response = client.get(f"/static/vendor/plotly/{bundle}")
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/javascript")
+
+
+def test_frontend_build_is_up_to_date() -> None:
+    """The committed build matches the sources: run ``npm run build`` after changing them."""
+    build = json.loads((STATIC / "dist" / "build.json").read_text(encoding="utf-8"))
+    assert build["source_sha256"] == source_hash(), "the frontend changed since the last build: run npm run build"
+    page = (STATIC / "dist" / "index.html").read_text(encoding="utf-8")
+    for asset in (build["script"], build["style"]):
+        assert (STATIC / "dist" / asset).is_file()
+        assert f"/static/dist/{asset}" in page
+
+
+def test_partial_plotly_bundle_has_the_traces_of_the_app() -> None:
+    build = json.loads((STATIC / "vendor" / "plotly" / "build.json").read_text(encoding="utf-8"))
+    assert build["traces"] == ["scatter", "bar", "choroplethmap", "scattermap"]
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    assert package["devDependencies"]["plotly.js"] == build["plotly.js"]
+    assert (STATIC / "vendor" / "plotly" / "LICENSE-plotly.js.txt").is_file()
+
+
+def test_production_page_and_development_mode(client, monkeypatch) -> None:
+    monkeypatch.delenv("RACKCAST_DEV", raising=False)
+    built = client.get("/").text
+    assert re.search(r'src="/static/dist/app-[A-Z0-9]+\.js"', built)
+    assert "/static/js/main.js" not in built
+    monkeypatch.setenv("RACKCAST_DEV", "1")
+    assert '<script type="module" src="/static/js/main.js">' in client.get("/").text
+
+
+def test_cache_headers(client) -> None:
+    build = json.loads((STATIC / "dist" / "build.json").read_text(encoding="utf-8"))
+    hashed = client.get(f"/static/dist/{build['script']}")
+    assert hashed.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert client.get("/static/js/main.js").headers["cache-control"] == "no-cache"
+    assert client.get("/").headers["cache-control"] == "no-cache"
 
 
 def test_api_docs_are_served_without_internet(client) -> None:

@@ -1,19 +1,25 @@
 // Light and dark themes. The choice is saved; the default follows the system.
 
 const KEY = "rackcast-theme";
+/** @typedef {"light" | "dark"} Theme */
+
+/** @type {Set<(theme: Theme) => void>} */
 const listeners = new Set();
 
+/** @returns {Theme} */
 export function currentTheme() {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
+/** @param {Theme} theme */
 function applyInverted(theme) {
   // Bands that invert the page theme for rhythm (a lime band on petrol, a petrol band on lime).
-  document.querySelectorAll("[data-theme-invert]").forEach((element) => {
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-theme-invert]")).forEach((element) => {
     element.dataset.theme = theme === "light" ? "dark" : "light";
   });
 }
 
+/** @param {Theme} theme */
 export function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   try {
@@ -21,7 +27,7 @@ export function setTheme(theme) {
   } catch {
     // Private browsing: the choice lasts for the session only.
   }
-  const meta = document.querySelector('meta[name="theme-color"]');
+  const meta = /** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="theme-color"]'));
   if (meta) meta.content = theme === "light" ? "#C8F135" : "#0B3C49";
   const toggle = document.getElementById("theme-toggle");
   if (toggle) toggle.setAttribute("aria-label", theme === "light" ? "Switch to dark theme" : "Switch to light theme");
@@ -29,7 +35,10 @@ export function setTheme(theme) {
   listeners.forEach((listener) => listener(theme));
 }
 
-/** Call ``listener(theme)`` whenever the theme changes. */
+/**
+ * Call ``listener(theme)`` whenever the theme changes.
+ * @param {(theme: Theme) => void} listener
+ */
 export function onThemeChange(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -46,7 +55,7 @@ export function initTheme() {
     try {
       saved = localStorage.getItem(KEY);
     } catch {
-      saved = null;
+      // Private browsing: no choice was saved, so the system decides.
     }
     if (!saved) setTheme(event.matches ? "light" : "dark");
   });
@@ -57,10 +66,13 @@ export function refreshInverted() {
   applyInverted(currentTheme());
 }
 
-/** The design tokens of the active theme, read from the CSS. */
+/**
+ * The design tokens of the active theme, read from the CSS.
+ * @param {Element} [element]
+ */
 export function tokens(element = document.documentElement) {
   const style = getComputedStyle(element);
-  const read = (name) => style.getPropertyValue(name).trim();
+  const read = (/** @type {string} */ name) => style.getPropertyValue(name).trim();
   return {
     // Charts scale with the root font size, like the rest of the interface.
     scale: parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1,

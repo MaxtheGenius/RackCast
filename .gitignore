@@ -25,3 +25,8 @@ models/artifacts/
 Thumbs.db
 .vscode/
 .idea/
+
+# Frontend tooling (npm install) and its reports
+node_modules/
+test-results/
+playwright-report/

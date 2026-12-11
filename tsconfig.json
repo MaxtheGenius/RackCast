@@ -1,0 +1,21 @@
+{
+  // Type checking of the frontend: plain JavaScript with JSDoc types, checked
+  // by TypeScript in strict mode (npm run typecheck). Nothing is emitted: the
+  // browser runs the sources, and npm run build bundles them.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true
+  },
+  "include": ["app/static/js/**/*.js", "app/static/js/**/*.d.ts"]
+}

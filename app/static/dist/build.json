@@ -1,0 +1,9 @@
+{
+  "source_sha256": "a042bcc30ae5ea876e783d4fe64808214ce8347c95a9ab02f62e31619ef1336e",
+  "script": "app-6FZ56PO6.js",
+  "style": "rackcast-WTYPW2QL.css",
+  "bytes": {
+    "app-6FZ56PO6.js": 69106,
+    "rackcast-WTYPW2QL.css": 40138
+  }
+}

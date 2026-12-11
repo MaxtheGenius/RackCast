@@ -3,7 +3,7 @@
 
 import { get } from "../api.js";
 import { sparkline } from "../charts.js";
-import { $, escape, viewToken } from "../dom.js";
+import { $, escape, setHTML, viewToken } from "../dom.js";
 import { change, number } from "../format.js";
 import { icon } from "../icons.js";
 import { choropleth } from "../map.js";
@@ -14,24 +14,30 @@ const COOLING = ["air", "adiabatic", "evaporative", "immersion"];
 // into dashed forecasts.
 function heroVisual() {
   const bars = [
-    { y: 202, width: 150, delay: 0.25 },
-    { y: 262, width: 105, delay: 0.35 },
-    { y: 322, width: 75, delay: 0.45 },
+    { y: 202, width: 150, delay: 250 },
+    { y: 262, width: 105, delay: 350 },
+    { y: 322, width: 75, delay: 450 },
   ];
   return `<svg viewBox="0 0 540 470" role="img" aria-label="The RackCast mark: server racks whose bars extend into forecasts">
     <path class="rack-band" d="M300 150 L530 70 L530 250 Z"/>
     <path class="rack-frame" d="M330 60H105a30 30 0 0 0-30 30v300a30 30 0 0 0 30 30h225"/>
-    <rect class="rack-bar rack-bar--accent" x="120" y="135" width="165" height="45" rx="15" style="animation-delay:.1s"/>
-    <rect class="rack-bar rack-bar--accent" x="307" y="135" width="38" height="45" rx="11" style="animation-delay:.5s"/>
-    <rect class="rack-bar rack-bar--accent" x="367" y="135" width="30" height="45" rx="11" style="animation-delay:.6s"/>
-    <circle class="rack-dot" cx="439" cy="157.5" r="26" style="animation-delay:.75s"/>
-    ${bars.map((bar) => `<rect class="rack-bar" x="120" y="${bar.y}" width="${bar.width}" height="38" rx="11" style="animation-delay:${bar.delay}s"/>`).join("")}
+    <rect class="rack-bar rack-bar--accent rack-delay-100" x="120" y="135" width="165" height="45" rx="15"/>
+    <rect class="rack-bar rack-bar--accent rack-delay-500" x="307" y="135" width="38" height="45" rx="11"/>
+    <rect class="rack-bar rack-bar--accent rack-delay-600" x="367" y="135" width="30" height="45" rx="11"/>
+    <circle class="rack-dot rack-delay-750" cx="439" cy="157.5" r="26"/>
+    ${bars.map((bar) => `<rect class="rack-bar rack-delay-${bar.delay}" x="120" y="${bar.y}" width="${bar.width}" height="38" rx="11"/>`).join("")}
     ${bars.map((bar, i) => `<path class="rack-forecast" d="M${120 + bar.width + 22} ${bar.y + 19}H${470 - i * 40}"/>`).join("")}
     <path class="rack-forecast" d="M470 157.5 L530 110"/>
     <path class="rack-forecast" d="M470 157.5 L530 205"/>
   </svg>`;
 }
 
+/**
+ * A key figure: its value, label and an optional note.
+ * @param {string} value
+ * @param {string} label
+ * @param {string} [note]
+ */
 function figureCard(value, label, note = "") {
   return `<div class="card stat stat-card reveal">
     <span class="stat-value">${value}</span>
@@ -40,6 +46,11 @@ function figureCard(value, label, note = "") {
   </div>`;
 }
 
+/**
+ * A forecast headline with its sparkline (drawn into ``#spark-<index>``).
+ * @param {Headline} item
+ * @param {number} index
+ */
 function forecastCard(item, index) {
   const value = number(item.last_forecast.value, item.digits);
   return `<a class="card forecast-card reveal" href="#/forecasts?variable=${item.variable}${item.variable === "co2_intensity_t_per_mwh" ? "&scope=PEN" : ""}">
@@ -59,14 +70,22 @@ function forecastCard(item, index) {
   </a>`;
 }
 
+/**
+ * One municipality of the top 10, linked to its profile.
+ * @param {RankedMunicipality} item
+ */
 function rankItem(item) {
   return `<li><a class="rank-item" href="#/explore/${item.code}">
     <span class="rank-number">${String(item.rank).padStart(2, "0")}</span>
     <span class="rank-name"><strong>${escape(item.name)}</strong><span>${escape(item.province)}${item.data_centers ? ` &middot; ${item.data_centers} data center${item.data_centers > 1 ? "s" : ""} today` : ""}</span></span>
-    <span class="meter" role="img" aria-label="Viability ${number(item.score, 1)} out of 100"><span class="meter-track"><span class="meter-fill" style="width:${item.score}%"></span></span>${number(item.score, 1)}</span>
+    <span class="meter"><meter min="0" max="100" value="${item.score}" aria-label="Viability score out of 100">${number(item.score, 1)}</meter><span>${number(item.score, 1)}</span></span>
   </a></li>`;
 }
 
+/**
+ * One domain of the viability score and its weight.
+ * @param {Domain} domain
+ */
 function domainCard(domain) {
   return `<article class="card domain-card reveal">
     <div class="card-head"><span class="domain-icon">${icon(domain.key)}</span><span class="pill">${domain.weight} % weight</span></div>
@@ -75,12 +94,16 @@ function domainCard(domain) {
   </article>`;
 }
 
+/**
+ * Draw the overview page.
+ * @param {HTMLElement} root
+ */
 export async function render(root) {
   const current = viewToken(root);
   const data = await get("/api/overview");
   if (!current()) return;
   const f = data.figures;
-  root.innerHTML = `
+  setHTML(root, `
   <section class="hero" aria-labelledby="hero-title">
     <div class="container">
       <div class="hero-grid">
@@ -189,17 +212,18 @@ export async function render(root) {
       <p class="lead">Describe your data center and see where it fits, what it takes from the territory and what it costs over its whole life.</p>
       <a class="btn btn-primary" href="#/simulator">Open the simulator ${icon("arrow")}</a>
     </div>
-  </section>`;
+  </section>`);
 
   $("#configurator", root).addEventListener("submit", (event) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const query = new URLSearchParams(form).toString();
+    const form = new FormData(/** @type {HTMLFormElement} */ (event.currentTarget));
+    const query = new URLSearchParams(/** @type {[string, string][]} */ ([...form.entries()])).toString();
     location.hash = `#/simulator?${query}`;
   });
 
-  data.headlines.forEach((item, index) => sparkline($(`#spark-${index}`, root), item));
+  /** @type {Headline[]} */ (data.headlines).forEach((item, index) => sparkline($(`#spark-${index}`, root), item));
   // The map draws when it scrolls into view; the page does not wait for it.
+  /** @type {Municipality[]} */
   const index = await get("/api/municipalities");
   if (!current()) return;
   choropleth($("#overview-map", root), {

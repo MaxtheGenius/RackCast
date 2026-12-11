@@ -1,0 +1,31 @@
+{
+  "name": "rackcast-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Build, type checking, linting and browser tests of the RackCast web application",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node app/build/build.mjs",
+    "build:plotly": "node app/build/build.mjs --plotly",
+    "lint": "eslint app tests/e2e eslint.config.mjs playwright.config.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "validate": "html-validate app/static/index.html app/static/dist/index.html",
+    "check": "npm run lint && npm run typecheck && npm run validate",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "html-validate": "11.28.0",
+    "plotly.js": "4.1.1",
+    "typescript": "7.0.2"
+  }
+}

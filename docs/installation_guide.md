@@ -7,6 +7,7 @@
 - Python 3.10 or later
 - Git
 - An Internet connection for the first pipeline run (the sources are downloaded from official open data portals)
+- Only to change the frontend: Node.js 20 or later (running the application does not need it)
 
 ## Installation
 
@@ -244,17 +245,19 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/03_forecasting.ipy
 
 ## Running the application
 
-The application (dashboards and scenario simulator) is a web application in `app/`: a JSON API built with FastAPI (`app/server.py`, on top of `app/services.py` and `models/simulator.py`) and a frontend of plain HTML, CSS and JavaScript (`app/static/`). Once the pipeline has built the warehouse, start it from the repository root:
+The application (dashboards and scenario simulator) is a web application in `app/`: a JSON API built with FastAPI (`app/server.py`, on top of `app/services.py` and `models/simulator.py`) and a frontend of HTML, CSS and JavaScript (`app/static/`), served as a minified production build (`app/static/dist/`). Once the pipeline has built the warehouse, start it from the repository root:
 
 ```bash
 python -m app
 ```
 
-and open http://127.0.0.1:8000. Options: `--port 8080` to use another port, and `--host 0.0.0.0` to open it to other computers on the network. Stop it with Ctrl+C.
+and open http://127.0.0.1:8000. Options: `--port 8080` to use another port, `--host 0.0.0.0` to open it to other computers on the network, and `--dev` to serve the frontend sources instead of their build (see below). Stop it with Ctrl+C.
 
 It has four pages: Overview (key figures, viability map, the ten most viable municipalities, forecast highlights and the method), Explore (the profile of any municipality: scores, SHAP drivers, indicators, location and electricity forecast), Simulator and Forecasts. The light and dark themes follow the system setting and can be switched from the header; the choice is remembered.
 
-Everything the browser needs is served by the application itself, so it works without Internet access: the DM Sans fonts of the RackCast logo (`app/static/fonts`, SIL Open Font License), the logos and favicon (`app/static/brand`), the plotly.js bundle that ships with the `plotly` Python package, and the Swagger UI of the API documentation (`app/static/vendor/swagger-ui`, Apache License 2.0). The maps are drawn from the municipal boundaries of the Data Lake, with no map tiles. plotly.js is loaded with the first chart and each map is drawn when it scrolls into view, so the text and figures of a page appear first.
+Everything the browser needs is served by the application itself, so it works without Internet access: the DM Sans fonts of the RackCast logo (`app/static/fonts`, SIL Open Font License), the logos and favicon (`app/static/brand`), a partial plotly.js bundle (`app/static/vendor/plotly`, MIT License, with MapLibre GL, BSD License), and the Swagger UI of the API documentation (`app/static/vendor/swagger-ui`, Apache License 2.0). The maps are drawn from the municipal boundaries of the Data Lake, with no map tiles.
+
+The pages load what they need when they need it: plotly.js comes with the first chart, holding only the four chart types RackCast draws (lines, bars and the two map types) instead of the whole library, and the map part (MapLibre GL, the largest) comes with the first map, which is drawn when it scrolls into view. The text and figures of a page therefore appear first, and the pages without a map never download it. Static files whose name holds a content hash are cached by the browser for good; the others are checked for changes on every visit.
 
 The API is documented at http://127.0.0.1:8000/api/docs. Its main endpoints:
 
@@ -267,6 +270,29 @@ The API is documented at http://127.0.0.1:8000/api/docs. Its main endpoints:
 | `GET /api/forecasts` and `GET /api/forecasts/series` | The forecast catalog, and one forecast with its history and backtest |
 
 When the warehouse has not been built, the API answers 503 and the pages show how to build it. Invalid simulator inputs are answered with 422 and a message that names the field; the simulator page shows it with the label of that field. A chart or map that cannot be drawn says so in its place, and the rest of the page keeps working.
+
+### Frontend build and checks
+
+The frontend sources are plain JavaScript modules that run in the browser as they are, typed with JSDoc comments that TypeScript checks in strict mode (`app/static/js/types.d.ts` describes the JSON of the API). The build bundles and minifies them, and the outputs are committed, so running the application never needs Node.js. To change the frontend, install the tools once:
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+Then:
+
+| Command | What it does |
+|---|---|
+| `python -m app --dev` | Serves the sources, so a change shows on reload without a build |
+| `npm run check` | ESLint, the TypeScript type check and html-validate on the page |
+| `npm run build` | Bundles and minifies the script and stylesheet into `app/static/dist` |
+| `npm run build:plotly` | Rebuilds the partial plotly.js bundle (only after updating plotly.js) |
+| `npm run test:e2e` | Browser tests (Playwright) on a phone and a desktop screen, described below |
+
+Run `npm run build` after any change to `app/static` and commit the result: the Python test suite fails while the build is older than its sources.
+
+The browser tests start the application on port 8765 with the Python of the active environment (activate `.venv` first, or set the `PYTHON` variable to its interpreter) and need the warehouse. On every page, in both themes, they check that nothing is logged as an error, that nothing scrolls sideways, that every chart and map is drawn, that axe finds no WCAG 2.1 AA violation, and that the rendered HTML passes html-validate; then they use the theme switch, the search, the simulator inputs, its error messages and its ranking, and the forecast tabs.
 
 ## Deployment
 ## Maintenance
