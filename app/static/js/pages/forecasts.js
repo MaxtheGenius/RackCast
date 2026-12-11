@@ -42,11 +42,29 @@ function variableOf(key) {
  */
 function fromQuery(query) {
   const variable = variableOf(query.get("variable"));
-  const askedScope = query.get("scope");
-  const askedFrequency = query.get("frequency");
-  const scope = askedScope && variable.scopes.some((s) => s.code === askedScope) ? askedScope : variable.scopes[0].code;
-  const frequency = askedFrequency && variable.frequencies.includes(askedFrequency) ? askedFrequency : variable.frequencies[0];
-  return { variable: variable.variable, scope, frequency };
+  return valid({ variable: variable.variable, scope: query.get("scope") || "", frequency: query.get("frequency") || "" });
+}
+
+/**
+ * The scope of a variable (its first one when ``code`` is unknown).
+ * @param {ForecastVariable} variable
+ * @param {string} code
+ */
+function scopeOf(variable, code) {
+  return variable.scopes.find((scope) => scope.code === code) || variable.scopes[0];
+}
+
+/**
+ * A choice that exists: an unknown scope becomes the first one, and a
+ * frequency the scope does not offer (monthly outside Spain) its first one.
+ * @param {Choice} wanted
+ * @returns {Choice}
+ */
+function valid(wanted) {
+  const variable = variableOf(wanted.variable);
+  const scope = scopeOf(variable, wanted.scope);
+  const frequency = scope.frequencies.includes(wanted.frequency) ? wanted.frequency : scope.frequencies[0];
+  return { variable: variable.variable, scope: scope.code, frequency };
 }
 
 /**
@@ -54,15 +72,16 @@ function fromQuery(query) {
  * @param {Choice} next
  */
 function go(next) {
-  const query = new URLSearchParams(next).toString();
+  choice = valid(next);
+  const query = new URLSearchParams(choice).toString();
   history.replaceState(null, "", `#/forecasts?${query}`);
-  choice = next;
   renderControls();
   renderSeries();
 }
 
 function renderControls() {
   const variable = variableOf(choice.variable);
+  const scope = scopeOf(variable, choice.scope);
   setHTML($("#fc-controls", root), `
     <div class="tabs" role="tablist" aria-label="Variable">
       ${catalog.variables.map((item) => `<button type="button" role="tab" data-variable="${item.variable}" aria-selected="${item.variable === choice.variable}">${escape(item.label)}</button>`).join("")}
@@ -72,17 +91,17 @@ function renderControls() {
         <select class="select" id="fc-scope">${variable.scopes.map((scope) => `<option value="${scope.code}" ${scope.code === choice.scope ? "selected" : ""}>${escape(scope.name)}</option>`).join("")}</select></label>
       <div class="field"><span class="field-label" id="fc-frequency-label">Frequency</span>
         <div class="segmented segmented--frequency" role="group" aria-labelledby="fc-frequency-label">
-          ${["year", "month"].map((frequency) => `<button type="button" data-frequency="${frequency}" aria-pressed="${frequency === choice.frequency}" ${variable.frequencies.includes(frequency) ? "" : "disabled"}>${frequency === "year" ? "Yearly" : "Monthly"}</button>`).join("")}
+          ${["year", "month"].map((frequency) => `<button type="button" data-frequency="${frequency}" aria-pressed="${frequency === choice.frequency}" ${scope.frequencies.includes(frequency) ? "" : "disabled"}>${frequency === "year" ? "Yearly" : "Monthly"}</button>`).join("")}
         </div></div>
     </div>`);
   $$("[data-variable]", root).forEach((button) =>
     button.addEventListener("click", () => {
       const next = variableOf(button.dataset.variable);
-      go({ variable: next.variable, scope: next.scopes[0].code, frequency: next.frequencies[0] });
+      go({ variable: next.variable, scope: next.scopes[0].code, frequency: next.scopes[0].frequencies[0] });
     }),
   );
-  const scope = /** @type {HTMLSelectElement} */ ($("#fc-scope", root));
-  scope.addEventListener("change", () => go({ ...choice, scope: scope.value }));
+  const scopeSelect = /** @type {HTMLSelectElement} */ ($("#fc-scope", root));
+  scopeSelect.addEventListener("change", () => go({ ...choice, scope: scopeSelect.value }));
   $$("[data-frequency]", root).forEach((element) => {
     const button = /** @type {HTMLButtonElement} */ (element);
     button.addEventListener("click", () => {

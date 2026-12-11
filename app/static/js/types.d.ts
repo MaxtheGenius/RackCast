@@ -50,7 +50,7 @@ interface ForecastVariable {
   variable: string;
   label: string;
   unit: string;
-  scopes: { code: string; name: string }[];
+  scopes: { code: string; name: string; frequencies: string[] }[];
   frequencies: string[];
 }
 

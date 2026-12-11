@@ -171,6 +171,15 @@ test.describe("simulator", () => {
   });
 });
 
+test("monthly forecasts are offered only where they exist", async ({ page }) => {
+  await open(page, "/#/forecasts?variable=electricity_demand_mwh&scope=ES&frequency=month", "dark");
+  await expect(page.locator("[data-frequency=month]")).toHaveAttribute("aria-pressed", "true");
+  await page.selectOption("#fc-scope", "01");
+  await expect(page).toHaveURL(/scope=01&frequency=year/);
+  await expect(page.locator("[data-frequency=month]")).toBeDisabled();
+  await expect(page.locator("#fc-body .card-title").first()).toContainText("Andalucía");
+});
+
 test("the forecast tabs switch the variable and the address", async ({ page }) => {
   await open(page, "/#/forecasts", "dark");
   await page.getByRole("tab", { name: "Population" }).click();

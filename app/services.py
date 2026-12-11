@@ -338,8 +338,16 @@ def scope_name(variable: str, scope: str) -> str:
 
 
 def forecast_catalog() -> dict:
-    """Variables, their scopes and frequencies, for the Forecasts page."""
+    """Variables, their scopes and frequencies, for the Forecasts page.
+
+    Each scope lists its own frequencies: the monthly forecasts exist for
+    Spain only, so a region offers the yearly one alone.
+    """
     table = query("SELECT DISTINCT variable, scope_code, frequency FROM fact_forecast")
+
+    def frequencies(rows: pd.DataFrame) -> list[str]:
+        return sorted(rows["frequency"].unique(), key=lambda frequency: frequency != "year")
+
     catalog = []
     for variable, meta in FORECAST_VARIABLES.items():
         rows = table[table["variable"] == variable]
@@ -348,8 +356,11 @@ def forecast_catalog() -> dict:
         scopes = sorted(rows["scope_code"].unique(), key=lambda code: (code not in ("ES", "PEN"), code))
         catalog.append({
             "variable": variable, "label": meta["label"], "unit": meta["unit"],
-            "scopes": [{"code": code, "name": scope_name(variable, code)} for code in scopes],
-            "frequencies": sorted(rows["frequency"].unique(), key=lambda f: f != "year"),
+            "scopes": [
+                {"code": code, "name": scope_name(variable, code), "frequencies": frequencies(rows[rows["scope_code"] == code])}
+                for code in scopes
+            ],
+            "frequencies": frequencies(rows),
         })
     return {"variables": catalog}
 

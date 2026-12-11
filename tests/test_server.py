@@ -279,6 +279,16 @@ def test_geojson_endpoint(client) -> None:
 def test_forecast_endpoints(client) -> None:
     catalog = client.get("/api/forecasts").json()["variables"]
     assert {item["variable"] for item in catalog} == set(services.FORECAST_VARIABLES)
+    # Every frequency a scope offers has a series; the monthly ones exist for Spain only.
+    for item in catalog:
+        for scope in item["scopes"]:
+            for frequency in scope["frequencies"]:
+                response = client.get("/api/forecasts/series", params={
+                    "variable": item["variable"], "scope": scope["code"], "frequency": frequency})
+                assert response.status_code == 200, (item["variable"], scope["code"], frequency)
+    demand = next(item for item in catalog if item["variable"] == "electricity_demand_mwh")
+    assert {scope["code"]: scope["frequencies"] for scope in demand["scopes"]}["ES"] == ["year", "month"]
+    assert all(scope["frequencies"] == ["year"] for scope in demand["scopes"] if scope["code"] != "ES")
     series = client.get("/api/forecasts/series", params={"variable": "electricity_demand_mwh", "scope": "ES",
                                                          "frequency": "year"}).json()
     assert series["unit"] == "TWh"
