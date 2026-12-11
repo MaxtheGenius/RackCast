@@ -324,11 +324,25 @@ async function run(initial = null) {
     renderResults(result);
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") return;
-    setStatus("error", "Check the inputs");
+    const invalid = error instanceof ApiError && error.status === 422;
+    setStatus("error", invalid ? "Check the inputs" : "Not updated");
     const box = $("#sim-error", root);
-    box.textContent = error instanceof ApiError ? `Check the inputs: ${humanise(error.message)}.` : "The simulation could not run. Is the server still running?";
+    box.textContent = failureMessage(error);
     box.classList.add("is-visible");
   }
+}
+
+/**
+ * Why a simulation did not run, in the user's terms.
+ * @param {unknown} error
+ * @returns {string}
+ */
+function failureMessage(error) {
+  if (!(error instanceof ApiError)) return "The simulation could not run. Is the server still running?";
+  const reason = error.message.replace(/\.+$/, "");
+  if (error.status === 422) return `Check the inputs: ${humanise(reason)}.`;
+  if (error.status === 429) return "Too many simulations in a short time: wait a moment, then change an input again.";
+  return `The simulation could not run: ${reason}.`;
 }
 
 const schedule = debounce(run, 280);

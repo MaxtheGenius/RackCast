@@ -87,7 +87,7 @@ The profile of any municipality.
 
 ## Scenario simulator
 
-Describe a data center in the panel on the left (*Your data center*): every change re-evaluates all 8,132 municipalities a moment later. The status under the title reads *Updating* while it runs, *Up to date* when the results match the inputs, and *Check the inputs* when a value is not valid, with an explanation above the results. *Reset* restores every input to its default; the municipality being detailed stays.
+Describe a data center in the panel on the left (*Your data center*): every change re-evaluates all 8,132 municipalities a moment later. The status under the title reads *Updating* while it runs, *Up to date* when the results match the inputs, *Check the inputs* when a value is not valid, with an explanation above the results, and *Not updated* when the simulation could not run (for example when the server is busy), with the reason. *Reset* restores every input to its default; the municipality being detailed stays.
 
 ### Inputs
 

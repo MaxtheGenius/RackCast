@@ -343,11 +343,23 @@ On a Linux server, run the application as a service behind a web server that pro
 4. Publish it through a reverse proxy with HTTPS, for example nginx with a Let's Encrypt certificate:
 
    ```nginx
+   # At most 5 simulations a second per visitor, with bursts of 10; more answer 429.
+   limit_req_zone $binary_remote_addr zone=simulations:10m rate=5r/s;
+
    server {
        listen 443 ssl;
        server_name rackcast.example.org;
        ssl_certificate     /etc/letsencrypt/live/rackcast.example.org/fullchain.pem;
        ssl_certificate_key /etc/letsencrypt/live/rackcast.example.org/privkey.pem;
+       client_max_body_size 64k;
+
+       location = /api/simulate {
+           limit_req zone=simulations burst=10;
+           limit_req_status 429;
+           proxy_pass http://127.0.0.1:8000;
+           proxy_set_header Host $host;
+           proxy_set_header X-Forwarded-Proto $scheme;
+       }
 
        location / {
            proxy_pass http://127.0.0.1:8000;
@@ -356,6 +368,8 @@ On a Linux server, run the application as a service behind a web server that pro
        }
    }
    ```
+
+   The limit keeps one visitor from filling the simulation queue; a person changing inputs in the simulator stays well below it.
 
 The application already compresses its answers and sends the cache headers of its static files: files whose name holds a content hash (`app/static/dist/`) are cached for a year, the others are checked for changes on every visit. The application has no user accounts, because it only reads public data; to restrict who can open it, add authentication in the reverse proxy (for example `auth_basic` in nginx).
 
