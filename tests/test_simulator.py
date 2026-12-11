@@ -197,6 +197,63 @@ def test_with_values_rejects_unknown_inputs() -> None:
         sim.with_values(sim.DataCenter(), megawatts=5)
 
 
+def test_with_values_turns_whole_floats_into_counts() -> None:
+    center = sim.with_values(sim.DataCenter(), racks=1500.0, useful_life_years=20.0)
+    assert center.racks == 1500 and isinstance(center.racks, int)
+    assert sim.operating_years(2026, center.useful_life_years)[-1] == 2045
+
+
+@pytest.mark.parametrize(
+    "value, message",
+    [("20", "a number"), (True, "a number"), (None, "a number"), ([1], "a number"),
+     (float("nan"), "finite"), (float("inf"), "finite")],
+)
+def test_check_number_refuses_what_is_not_a_finite_number(value, message) -> None:
+    with pytest.raises(sim.SimulationError, match=message):
+        sim.check_number("x", value)
+    sim.check_number("x", 2.5)
+    sim.check_number("x", 3, integer=True)
+    with pytest.raises(sim.SimulationError, match="whole number"):
+        sim.check_number("x", 2.5, integer=True)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"it_power_mw": "20"}, {"pue": None}, {"tier": 3}, {"racks": 2.5}, {"useful_life_years": 51},
+     {"annual_consumption_mwh": float("inf")}, {"staff": True}],
+)
+def test_wrong_types_are_rejected(changes) -> None:
+    with pytest.raises(sim.SimulationError):
+        sim.DataCenter(**changes).validate()
+
+
+@pytest.mark.parametrize(
+    "changes, message",
+    [
+        ({"discount_rate_pct": "7"}, "a number"),
+        ({"electricity_pass_through": 1}, "true or false"),
+        ({"wue_by_cooling": {"air": 0.1}}, "a value for each of"),
+        ({"tier_investment_factor": {"I": 0.65, "II": 0.8, "III": 0, "IV": 1.3}}, "positive"),
+        ({"solar_capacity_factor": 1.5}, "at most 1"),
+        ({"electricity_tax_pct": 101}, "at most 100"),
+        ({"fiber_route_factor": 0.5}, "below 1"),
+        ({"fiber_km_per_ms": 0}, "positive"),
+        ({"staff_cost_eur": -1}, "negative"),
+    ],
+)
+def test_invalid_assumptions_are_rejected(changes, message) -> None:
+    with pytest.raises(sim.SimulationError, match=message):
+        sim.balance(sim.DataCenter(), sim.Assumptions(**changes))
+
+
+def test_start_year_must_lie_within_the_forecasts() -> None:
+    assert sim.check_start_year(2030, 2026) == 2030
+    assert sim.check_start_year(2041.0, 2026) == 2041
+    for year in (2025, 2042, 2030.5, "2030", True):
+        with pytest.raises(sim.SimulationError, match="start_year"):
+            sim.check_start_year(year, 2026)
+
+
 # --------------------------------------------------------------------------
 # Yearly outlook and financials
 # --------------------------------------------------------------------------

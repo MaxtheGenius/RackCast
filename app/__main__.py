@@ -9,6 +9,7 @@ import uvicorn
 
 
 def main() -> None:
+    """Parse the command line and serve the application with uvicorn."""
     parser = argparse.ArgumentParser(description="Run the RackCast web application.")
     parser.add_argument("--host", default="127.0.0.1", help="interface to listen on (0.0.0.0 to share it)")
     parser.add_argument("--port", type=int, default=8000)

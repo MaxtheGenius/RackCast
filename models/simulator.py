@@ -30,7 +30,7 @@ reason for their value; every one can be changed by the user.
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 
 import numpy as np
@@ -54,13 +54,39 @@ PENINSULAR_SYSTEM = "PEN"
 # Loads above about 50 MW connect to the transmission grid (220 or 400 kV);
 # distribution substations (66-132 kV) serve smaller loads.
 CONNECTION_CAPACITY_MW = {400: 500.0, 220: 250.0, 132: 50.0, 110: 40.0, 66: 20.0}
-GRID_REACH_KM = 25.0
 
-LEVELS = ("low", "medium", "high")
+# Limits that keep every computation finite and fast: a useful life is
+# simulated year by year, and operation may start at most this many years
+# after the first forecast year (later years keep the last forecast).
+MAX_USEFUL_LIFE_YEARS = 50
+START_YEAR_SPAN = 15
+
+# Inputs that are counts (whole numbers), text choices or derived when empty.
+INTEGER_INPUTS = ("technical_rooms", "racks", "servers", "operators_required", "useful_life_years", "staff")
+TEXT_INPUTS = ("tier", "cooling_type")
+OPTIONAL_INPUTS = (
+    "annual_consumption_mwh", "peak_power_mw", "water_litres_per_day", "wue_l_per_kwh",
+    "initial_investment_eur", "operating_costs_eur_year",
+)
 
 
 class SimulationError(ValueError):
     """Raised when the data center description is not valid."""
+
+
+def check_number(name: str, value: object, *, integer: bool = False) -> None:
+    """Raise ``SimulationError`` unless ``value`` is a finite number.
+
+    Booleans are refused although Python counts them as integers, and with
+    ``integer`` the number must be whole. Inputs arrive from JSON, so this
+    guards every computation against text, lists, NaN and infinity.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SimulationError(f"{name} must be a number")
+    if not math.isfinite(value):
+        raise SimulationError(f"{name} must be a finite number")
+    if integer and not float(value).is_integer():
+        raise SimulationError(f"{name} must be a whole number")
 
 
 # --------------------------------------------------------------------------
@@ -110,7 +136,16 @@ class DataCenter:
     staff: int = 50
 
     def validate(self) -> None:
-        """Raise ``SimulationError`` if a value is out of range."""
+        """Raise ``SimulationError`` if a value has the wrong type or is out of range."""
+        for item in fields(self):
+            value = getattr(self, item.name)
+            if item.name in TEXT_INPUTS:
+                if not isinstance(value, str):
+                    raise SimulationError(f"{item.name} must be text")
+            elif not (value is None and item.name in OPTIONAL_INPUTS):
+                check_number(item.name, value, integer=item.name in INTEGER_INPUTS)
+        if self.useful_life_years > MAX_USEFUL_LIFE_YEARS:
+            raise SimulationError(f"useful_life_years cannot exceed {MAX_USEFUL_LIFE_YEARS}")
         positive = ("built_area_m2", "it_power_mw", "pue", "utilisation", "useful_life_years")
         for name in positive:
             if not getattr(self, name) > 0:
@@ -211,6 +246,47 @@ class Assumptions:
     fiber_route_factor: float = 1.5  # fiber routes are longer than the straight line
     fiber_km_per_ms: float = 200.0  # light in fiber travels about 200 km per millisecond
 
+    def validate(self) -> None:
+        """Raise ``SimulationError`` if a value has the wrong type or is out of range.
+
+        Shares and capacity factors lie between 0 and 1, percentages between
+        0 and 100, the per-type tables must keep their keys, and the values
+        that divide (fiber speed, route factor, tier cost, rack density) must
+        be positive.
+        """
+        defaults = Assumptions()
+        for item in fields(self):
+            value = getattr(self, item.name)
+            if isinstance(getattr(defaults, item.name), dict):
+                expected = set(getattr(defaults, item.name))
+                if not isinstance(value, dict) or set(value) != expected:
+                    raise SimulationError(f"{item.name} must give a value for each of: {', '.join(sorted(expected))}")
+                for key, number in value.items():
+                    check_number(f"{item.name}[{key}]", number)
+                    if number < 0 or (item.name != "wue_by_cooling" and number == 0):
+                        raise SimulationError(f"{item.name}[{key}] must be positive")
+            elif item.name == "electricity_pass_through":
+                if not isinstance(value, bool):
+                    raise SimulationError("electricity_pass_through must be true or false")
+            else:
+                check_number(item.name, value)
+                if value < 0:
+                    raise SimulationError(f"{item.name} cannot be negative")
+        for name in ("solar_capacity_factor", "wind_capacity_factor", "local_spending_share"):
+            if getattr(self, name) > 1:
+                raise SimulationError(f"{name} is a share: at most 1")
+        for name in ("electricity_tax_pct", "other_opex_pct_of_investment", "discount_rate_pct"):
+            if getattr(self, name) > 100:
+                raise SimulationError(f"{name} is a percentage: at most 100")
+        if self.fiber_route_factor < 1:
+            raise SimulationError("fiber_route_factor cannot be below 1 (the straight line)")
+        if self.fiber_km_per_ms <= 0:
+            raise SimulationError("fiber_km_per_ms must be positive")
+
+
+# The assumptions every function uses unless it is given others.
+DEFAULT_ASSUMPTIONS = Assumptions()
+
 
 # --------------------------------------------------------------------------
 # Data center balance (independent of the location)
@@ -237,7 +313,7 @@ class Balance:
     revenue_eur: float
 
 
-def balance(center: DataCenter, assumptions: Assumptions = Assumptions()) -> Balance:
+def balance(center: DataCenter, assumptions: Assumptions = DEFAULT_ASSUMPTIONS) -> Balance:
     """Energy, water and money flows of one year of operation.
 
     Energy is the IT power × PUE × 8,760 hours × utilisation unless the
@@ -249,6 +325,7 @@ def balance(center: DataCenter, assumptions: Assumptions = Assumptions()) -> Bal
     traffic gives the data transferred in a year.
     """
     center.validate()
+    assumptions.validate()
     energy = (
         center.annual_consumption_mwh
         if center.annual_consumption_mwh is not None
@@ -298,7 +375,7 @@ def balance(center: DataCenter, assumptions: Assumptions = Assumptions()) -> Bal
     )
 
 
-def design_checks(center: DataCenter, assumptions: Assumptions = Assumptions()) -> list[dict]:
+def design_checks(center: DataCenter, assumptions: Assumptions = DEFAULT_ASSUMPTIONS) -> list[dict]:
     """Consistency of the infrastructure inputs, independent of the location.
 
     Each check has a label, a value, a ``status`` (``good``, ``warning``,
@@ -358,6 +435,20 @@ def operating_years(start_year: int, useful_life_years: int) -> list[int]:
     return list(range(start_year, start_year + useful_life_years))
 
 
+def check_start_year(start_year: object, first_year: int) -> int:
+    """The first year of operation, validated against the forecasts.
+
+    It cannot come before the first forecast year, nor more than
+    ``START_YEAR_SPAN`` years after it (the forecasts end ten years ahead;
+    later years keep their last value).
+    """
+    check_number("start_year", start_year, integer=True)
+    year = int(start_year)
+    if not first_year <= year <= first_year + START_YEAR_SPAN:
+        raise SimulationError(f"start_year must be between {first_year} and {first_year + START_YEAR_SPAN}")
+    return year
+
+
 def extend_forecast(table: pd.DataFrame, years: list[int]) -> pd.DataFrame:
     """Reindex a yearly forecast (index = year) to ``years``.
 
@@ -377,7 +468,7 @@ def yearly_outlook(
     price: pd.DataFrame,
     intensity: pd.DataFrame,
     start_year: int,
-    assumptions: Assumptions = Assumptions(),
+    assumptions: Assumptions = DEFAULT_ASSUMPTIONS,
 ) -> pd.DataFrame:
     """Year-by-year operating cost, emissions and cash flow at one location.
 
@@ -472,8 +563,11 @@ def reweighted_viability(
     unknown = set(weights) - set(DOMAIN_WEIGHTS)
     if unknown:
         raise SimulationError(f"unknown domains: {', '.join(sorted(unknown))}")
+    for domain, weight in weights.items():
+        check_number(f"weight of {domain}", weight)
     if any(weight < 0 for weight in weights.values()) or sum(weights.values()) <= 0:
         raise SimulationError("domain weights must be non-negative and not all zero")
+    check_number("suitability_weight", suitability_weight)
     if not 0 <= suitability_weight <= 1:
         raise SimulationError("suitability_weight must be between 0 and 1")
     if (
@@ -604,14 +698,14 @@ def regulatory_risk(municipalities: pd.DataFrame) -> pd.DataFrame:
 
 
 def connectivity_check(
-    center: DataCenter, municipalities: pd.DataFrame, assumptions: Assumptions = Assumptions()
+    center: DataCenter, municipalities: pd.DataFrame, assumptions: Assumptions = DEFAULT_ASSUMPTIONS
 ) -> pd.DataFrame:
     """Latency to the nearest major Internet hub and network operators nearby.
 
     The round-trip latency is estimated from the straight-line distance to
-    the nearest major hub (Madrid, Barcelona, Bilbao, ...) × a route factor,
-    at about 200 km per millisecond in fiber. Operators are the network
-    presences (PeeringDB) within 50 km.
+    the nearest major hub (an exchange with at least 50 networks: today
+    Madrid and Barcelona) × a route factor, at about 200 km per millisecond
+    in fiber. Operators are the network presences (PeeringDB) within 50 km.
     """
     distance = municipalities["nearest_major_hub_km"]
     latency = 2 * distance * assumptions.fiber_route_factor / assumptions.fiber_km_per_ms
@@ -627,7 +721,7 @@ def connectivity_check(
 
 
 def territorial_impact(
-    center: DataCenter, flows: Balance, municipalities: pd.DataFrame, assumptions: Assumptions = Assumptions()
+    center: DataCenter, flows: Balance, municipalities: pd.DataFrame, assumptions: Assumptions = DEFAULT_ASSUMPTIONS
 ) -> pd.DataFrame:
     """Local impact of the data center in every municipality.
 
@@ -699,9 +793,11 @@ class Context:
 
     @property
     def first_year(self) -> int:
+        """The first year with a price forecast: operation cannot start earlier."""
         return int(self.price.index.min())
 
     def intensity_for(self, system: str) -> pd.DataFrame:
+        """The yearly carbon intensity forecast of one electricity system (PEN, 04, 05, 18 or 19)."""
         table = self.intensity[self.intensity["system"] == system]
         return table.set_index("year")[["value", "lower_80", "upper_80", "lower_95", "upper_95"]]
 
@@ -771,7 +867,7 @@ def simulate(
     weights: dict[str, float] | None = None,
     suitability_weight: float = SUITABILITY_WEIGHT,
     start_year: int | None = None,
-    assumptions: Assumptions = Assumptions(),
+    assumptions: Assumptions = DEFAULT_ASSUMPTIONS,
     exclude_high_regulatory_risk: bool = False,
 ) -> pd.DataFrame:
     """Simulate the data center in every municipality.
@@ -794,7 +890,7 @@ def simulate(
     fiber.
     """
     flows = balance(center, assumptions)
-    start_year = context.first_year if start_year is None else start_year
+    start_year = context.first_year if start_year is None else check_start_year(start_year, context.first_year)
     towns = context.municipalities.copy()
 
     first_demand = context.municipal_demand[context.municipal_demand["year"] == min(
@@ -847,7 +943,7 @@ def municipality_outlook(
     context: Context,
     municipality_code: str,
     start_year: int | None = None,
-    assumptions: Assumptions = Assumptions(),
+    assumptions: Assumptions = DEFAULT_ASSUMPTIONS,
 ) -> tuple[pd.DataFrame, dict]:
     """Year-by-year outlook and financial summary at one municipality.
 
@@ -856,7 +952,7 @@ def municipality_outlook(
     """
     if municipality_code not in context.municipalities.index:
         raise SimulationError(f"unknown municipality {municipality_code}")
-    start_year = context.first_year if start_year is None else start_year
+    start_year = context.first_year if start_year is None else check_start_year(start_year, context.first_year)
     system = electricity_system(pd.Series([context.municipalities.at[municipality_code, "region_code"]])).iloc[0]
     outlook = yearly_outlook(center, context.price, context.intensity_for(system), start_year, assumptions)
     local = context.municipal_demand[context.municipal_demand["municipality_code"] == municipality_code]
@@ -883,17 +979,21 @@ def municipality_outlook(
     return outlook, summary
 
 
-def describe(center: DataCenter) -> dict:
-    """The data center's inputs as a plain dictionary (for reports)."""
-    return asdict(center)
-
-
 def with_values(center: DataCenter, **changes) -> DataCenter:
-    """A copy of ``center`` with some inputs changed (validated)."""
+    """A copy of ``center`` with some inputs changed (validated).
+
+    Counts given as whole floats (4.0, as JSON may send them) become integers.
+    """
     known = {item.name for item in fields(DataCenter)}
     unknown = set(changes) - known
     if unknown:
         raise SimulationError(f"unknown inputs: {', '.join(sorted(unknown))}")
+    changes = {
+        name: int(value)
+        if name in INTEGER_INPUTS and isinstance(value, float) and math.isfinite(value) and value.is_integer()
+        else value
+        for name, value in changes.items()
+    }
     changed = replace(center, **changes)
     changed.validate()
     return changed

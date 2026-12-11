@@ -151,7 +151,7 @@ function stat(label, value, note = "") {
  */
 async function show(code) {
   /** @type {MunicipalityDetail} */
-  const detail = await get(`/api/municipalities/${code}`);
+  const detail = await get(`/api/municipalities/${encodeURIComponent(code)}`);
   clearCharts();
   document.title = "RackCast";
   setHTML($("#muni-head", root), `
@@ -236,7 +236,7 @@ export async function render(container, params) {
   const list = await get("/api/municipalities");
   await municipalityNames();
   // Fetch the profile before drawing the page, so it appears whole (no layout jump).
-  await get(`/api/municipalities/${params[0] || list[0].code}`).catch(() => {});
+  await get(`/api/municipalities/${encodeURIComponent(params[0] || list[0].code)}`).catch(() => {});
   if (!current()) return;
   root = container;
   index = list;

@@ -16,6 +16,22 @@ export class ApiError extends Error {
 }
 
 /**
+ * A readable sentence from the validation errors of the API ("weights energy: Input should be a valid number").
+ * @param {unknown} errors the ``detail`` of a 422 answer: a list of ``{loc, msg}``
+ * @returns {string}
+ */
+export function describeErrors(errors) {
+  if (!Array.isArray(errors)) return JSON.stringify(errors);
+  return errors
+    .map((error) => {
+      const where = Array.isArray(error?.loc) ? error.loc.filter((/** @type {unknown} */ part) => part !== "body").join(" ") : "";
+      const message = typeof error?.msg === "string" ? error.msg : "invalid value";
+      return where ? `${where}: ${message}` : message;
+    })
+    .join("; ");
+}
+
+/**
  * The JSON body of a response, or an ApiError with the server's explanation.
  * @param {Response} response
  * @returns {Promise<any>}
@@ -25,7 +41,7 @@ async function handle(response) {
   let detail = response.statusText;
   try {
     const body = await response.json();
-    detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    detail = typeof body.detail === "string" ? body.detail : describeErrors(body.detail);
   } catch {
     // Keep the status text.
   }

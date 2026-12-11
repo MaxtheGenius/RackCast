@@ -7,10 +7,12 @@ skipped until the pipeline has built it.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import math
 import re
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -79,6 +81,48 @@ def test_build_assumptions() -> None:
         services.build_assumptions({"magic": 1})
     with pytest.raises(simulator.SimulationError, match="negative"):
         services.build_assumptions({"discount_rate_pct": -1})
+    # Only the assumptions of the form can change; the others keep their documented defaults.
+    with pytest.raises(simulator.SimulationError, match="documented defaults"):
+        services.build_assumptions({"wue_by_cooling": {"air": 1}})
+    with pytest.raises(simulator.SimulationError, match="between 0 and 15"):
+        services.build_assumptions({"discount_rate_pct": 16})
+    with pytest.raises(simulator.SimulationError, match="true or false"):
+        services.build_assumptions({"electricity_pass_through": 0})
+    with pytest.raises(simulator.SimulationError, match="must be a number"):
+        services.build_assumptions({"access_toll_eur_mwh": None})
+
+
+def test_build_center_applies_the_form_limits() -> None:
+    assert services.build_center({"it_power_mw": 1000, "utilisation": 0.1}).it_power_mw == 1000
+    with pytest.raises(simulator.SimulationError, match="between 0.5 and 1000"):
+        services.build_center({"it_power_mw": 1001})
+    # The form shows the load in percent; the simulator takes a share.
+    with pytest.raises(simulator.SimulationError, match="between 0.1 and 1"):
+        services.build_center({"utilisation": 0.05})
+    with pytest.raises(simulator.SimulationError, match="between 5 and 30"):
+        services.build_center({"useful_life_years": 40})
+    # Every input of the form has limits the API applies.
+    numeric = [item for item in services.FORM_FIELDS.values() if item.get("control") != "segmented"]
+    assert all("min" in item and "max" in item for item in numeric)
+
+
+def test_loaders_compute_once_under_concurrent_requests() -> None:
+    calls = []
+
+    @services.loaded_once
+    def slow() -> int:
+        calls.append(1)
+        threading.Event().wait(0.05)
+        return len(calls)
+
+    threads = [threading.Thread(target=slow) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert calls == [1]
+    slow.cache_clear()
+    assert slow() == 2
 
 
 def test_scope_names() -> None:
@@ -136,6 +180,72 @@ def test_simulate_endpoint_rejects_invalid_inputs(client, synthetic, body, messa
 def test_simulate_endpoint_validates_the_request_shape(client, synthetic) -> None:
     assert client.post("/api/simulate", json={"suitability_weight": 2}).status_code == 422
     assert client.post("/api/simulate", json={"top": 0}).status_code == 422
+    assert client.post("/api/simulate", json={"unknown": 1}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        ({"center": {"it_power_mw": "abc"}}, "must be a number"),
+        ({"center": {"pue": True}}, "must be a number"),
+        ({"center": {"racks": 4.5}}, "whole number"),
+        ({"center": {"tier": 3}}, "must be text"),
+        ({"center": {"staff": None}}, "must be a number"),
+        ({"center": {"it_power_mw": 1e308}}, "between 0.5 and 1000"),
+        ({"center": {"useful_life_years": 10**9}}, "cannot exceed 50"),
+        ({"start_year": 2025}, "start_year must be between 2026 and 2041"),
+        ({"start_year": 2042}, "start_year must be between 2026 and 2041"),
+    ],
+)
+def test_simulate_endpoint_rejects_wrong_types_and_ranges(client, synthetic, body, message) -> None:
+    """Inputs come as JSON: wrong types and huge values answer 422, never a server error."""
+    response = client.post("/api/simulate", json=body)
+    assert response.status_code == 422
+    assert message in response.json()["detail"]
+
+
+@pytest.mark.parametrize("raw", ['{"suitability_weight": NaN}', '{"weights": {"energy": Infinity}}',
+                                 '{"start_year": 1e400}', '{"center": {"it_power_mw": NaN}}'])
+def test_simulate_endpoint_rejects_non_finite_numbers(client, synthetic, raw) -> None:
+    """Python's JSON parser accepts NaN and Infinity: they answer 422 with an encodable explanation."""
+    response = client.post("/api/simulate", content=raw.encode(), headers={"content-type": "application/json"})
+    assert response.status_code == 422
+    assert "finite" in json.dumps(response.json()["detail"])
+
+
+@pytest.mark.parametrize("body", [{"weights": {"energy": True}}, {"suitability_weight": True}, {"start_year": True},
+                                  {"top": False}])
+def test_simulate_endpoint_rejects_booleans_as_numbers(client, synthetic, body) -> None:
+    response = client.post("/api/simulate", json=body)
+    assert response.status_code == 422
+    assert "not true or false" in json.dumps(response.json()["detail"])
+
+
+def test_simulations_run_one_at_a_time_per_event_loop() -> None:
+    import asyncio
+
+    running, peak = 0, 0
+
+    async def simulate_once() -> None:
+        nonlocal running, peak
+        async with server.simulation_gate():
+            running += 1
+            peak = max(peak, running)
+            await asyncio.sleep(0.01)
+            running -= 1
+
+    async def many() -> asyncio.Semaphore:
+        await asyncio.gather(*(simulate_once() for _ in range(5)))
+        return server.simulation_gate()
+
+    first, second = asyncio.run(many()), asyncio.run(many())
+    assert peak == 1
+    assert first is not second  # each event loop gets its own gate
+
+
+def test_simulate_endpoint_accepts_counts_as_whole_floats(client, synthetic) -> None:
+    body = client.post("/api/simulate", json={"center": {"racks": 2000.0, "useful_life_years": 10.0}}).json()
+    assert len(body["selected"]["outlook"]["year"]) == 10
 
 
 def test_schema_lists_every_data_center_input(client, synthetic) -> None:
@@ -218,6 +328,31 @@ def test_cache_headers(client) -> None:
     assert hashed.headers["cache-control"] == "public, max-age=31536000, immutable"
     assert client.get("/static/js/main.js").headers["cache-control"] == "no-cache"
     assert client.get("/").headers["cache-control"] == "no-cache"
+
+
+def test_security_headers(client) -> None:
+    for path in ("/", "/api/simulator/schema", "/static/css/rackcast.css", "/nonexistent"):
+        headers = client.get(path).headers
+        assert headers["x-content-type-options"] == "nosniff"
+        assert headers["x-frame-options"] == "DENY"
+        assert headers["referrer-policy"] == "same-origin"
+
+
+@pytest.mark.parametrize("dev", ["0", "1"])
+def test_pages_allow_only_their_own_inline_scripts(client, monkeypatch, dev) -> None:
+    """The Content-Security-Policy allows each inline script of the page by its hash, and nothing inline else."""
+    monkeypatch.setenv("RACKCAST_DEV", dev)
+    for path in ("/", "/api/docs"):
+        response = client.get(path)
+        policy = response.headers["content-security-policy"]
+        scripts = server.INLINE_SCRIPT.findall(response.text)
+        assert scripts, path
+        for script in scripts:
+            digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
+            assert f"'sha256-{digest}'" in policy
+        script_source = next(part for part in policy.split("; ") if part.startswith("script-src"))
+        assert "'unsafe-inline'" not in script_source and "'unsafe-eval'" not in script_source
+        assert "frame-ancestors 'none'" in policy
 
 
 def test_api_docs_are_served_without_internet(client) -> None:

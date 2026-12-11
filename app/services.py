@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import json
 import math
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, fields, replace
-from functools import lru_cache
-from typing import Any
+from functools import lru_cache, wraps
+from typing import Any, TypeVar
 
 import duckdb
 import numpy as np
@@ -78,6 +81,34 @@ class WarehouseMissing(RuntimeError):
     """The Data Warehouse, its scores or its forecasts have not been built yet."""
 
 
+T = TypeVar("T")
+
+
+def loaded_once(function: Callable[[], T]) -> Callable[[], T]:
+    """Cache a loader's result, computing it once even when requests ask for it at the same time.
+
+    ``lru_cache`` alone lets concurrent first calls (the warm-up thread and
+    a visitor) all compute the same table; a lock makes the others wait for
+    the first. ``cache_clear`` forgets the result, as with ``lru_cache``.
+    """
+    cached = lru_cache(maxsize=1)(function)
+    lock = threading.Lock()
+
+    @wraps(function)
+    def wrapper() -> T:
+        with lock:
+            return cached()
+
+    wrapper.cache_clear = cached.cache_clear  # type: ignore[attr-defined]
+    return wrapper
+
+
+def require_warehouse() -> None:
+    """Raise ``WarehouseMissing`` until the pipeline has built the Data Warehouse."""
+    if not WAREHOUSE_PATH.exists():
+        raise WarehouseMissing("The Data Warehouse has not been built yet. Run python -m etl.run_pipeline first.")
+
+
 # --------------------------------------------------------------------------
 # Helpers
 # --------------------------------------------------------------------------
@@ -105,36 +136,44 @@ def clean(value: Any) -> Any:
 
 
 def province_name(code: str) -> str:
+    """The display name of a province from its two-digit code."""
     return PROVINCES[code][1] if code in PROVINCES else code
 
 
 def region_name(code: str) -> str:
+    """The display name of a region (autonomous community or city) from its two-digit code."""
     return REGIONS[code][1] if code in REGIONS else code
 
 
-def query(sql: str, parameters: list | None = None) -> pd.DataFrame:
-    """Run a read-only query on the warehouse."""
-    if not WAREHOUSE_PATH.exists():
-        raise WarehouseMissing("The Data Warehouse has not been built yet. Run python -m etl.run_pipeline first.")
+@contextmanager
+def warehouse() -> Iterator[duckdb.DuckDBPyConnection]:
+    """A read-only connection to the warehouse, closed on exit.
+
+    Opening the file costs more than a small query, so a request that runs
+    several queries shares one connection; none stays open between
+    requests, so the pipeline can replace the file while the app runs.
+    """
+    require_warehouse()
     with duckdb.connect(str(WAREHOUSE_PATH), read_only=True) as connection:
+        yield connection
+
+
+def query(sql: str, parameters: list | None = None, connection: duckdb.DuckDBPyConnection | None = None) -> pd.DataFrame:
+    """Run a read-only query on the warehouse, on ``connection`` if given."""
+    if connection is not None:
         return connection.execute(sql, parameters or []).df()
+    with warehouse() as own:
+        return own.execute(sql, parameters or []).df()
 
 
-@lru_cache(maxsize=1)
+@loaded_once
 def context() -> simulator.Context:
     """Municipalities, scores, profiles and forecasts, loaded once."""
-    if not WAREHOUSE_PATH.exists():
-        raise WarehouseMissing("The Data Warehouse has not been built yet. Run python -m etl.run_pipeline first.")
+    require_warehouse()
     try:
         return simulator.load_context()
     except FileNotFoundError as error:
         raise WarehouseMissing(str(error)) from error
-
-
-def reset_caches() -> None:
-    """Forget every cached table (after the pipeline rebuilds the warehouse)."""
-    for function in (context, features, geojson_bytes, forecast_history, overview):
-        function.cache_clear()
 
 
 # --------------------------------------------------------------------------
@@ -194,7 +233,7 @@ def canary_frame(features_: list[dict]) -> list[list[float]]:
     return [[west, south], [east, south], [east, north], [west, north], [west, south]]
 
 
-@lru_cache(maxsize=1)
+@loaded_once
 def geojson_bytes() -> bytes:
     """Municipal boundaries for the web maps: rounded, Canary Islands in an inset."""
     if not GEOJSON_PATH.exists():
@@ -218,15 +257,14 @@ def geojson_bytes() -> bytes:
 # --------------------------------------------------------------------------
 
 
-@lru_cache(maxsize=1)
+@loaded_once
 def features() -> pd.DataFrame:
     """The model's indicator table, one row per municipality.
 
     Yes/no indicators (stored as 0 and 1) become booleans, so the profile
     shows them as yes or no.
     """
-    if not WAREHOUSE_PATH.exists():
-        raise WarehouseMissing("The Data Warehouse has not been built yet. Run python -m etl.run_pipeline first.")
+    require_warehouse()
     table = load_feature_table().set_index("municipality_code")
     for column in table.columns:
         values = table[column].dropna()
@@ -266,11 +304,22 @@ def municipality_detail(code: str) -> dict:
         raise KeyError(code)
     town = towns.loc[code]
 
-    drivers = query(
-        "SELECT feature, domain, feature_value, shap_value FROM fact_viability_drivers "
-        "WHERE municipality_code = ? AND shap_value <> 0 ORDER BY ABS(shap_value) DESC LIMIT 10",
-        [code],
-    )
+    with warehouse() as connection:
+        drivers = query(
+            "SELECT feature, domain, feature_value, shap_value FROM fact_viability_drivers "
+            "WHERE municipality_code = ? AND shap_value <> 0 ORDER BY ABS(shap_value) DESC LIMIT 10",
+            [code], connection,
+        )
+        observed = query(
+            "SELECT year, electricity_consumption_mwh AS value FROM fact_energy WHERE municipality_code = ? ORDER BY year",
+            [code], connection,
+        )
+        future = query(
+            "SELECT year, demand_mwh AS value, lower_80_mwh AS lower_80, upper_80_mwh AS upper_80, "
+            "lower_95_mwh AS lower_95, upper_95_mwh AS upper_95 FROM municipal_demand_forecast "
+            "WHERE municipality_code = ? ORDER BY year",
+            [code], connection,
+        )
     indicators = features().loc[code] if code in features().index else pd.Series(dtype=float)
     profile = []
     for key, (label, _) in DOMAINS.items():
@@ -281,16 +330,6 @@ def municipality_detail(code: str) -> dict:
         ]
         profile.append({"key": key, "label": label, "items": items})
 
-    observed = query(
-        "SELECT year, electricity_consumption_mwh AS value FROM fact_energy WHERE municipality_code = ? ORDER BY year",
-        [code],
-    )
-    future = query(
-        "SELECT year, demand_mwh AS value, lower_80_mwh AS lower_80, upper_80_mwh AS upper_80, "
-        "lower_95_mwh AS lower_95, upper_95_mwh AS upper_95 FROM municipal_demand_forecast "
-        "WHERE municipality_code = ? ORDER BY year",
-        [code],
-    )
     return clean({
         "code": code,
         "name": town["municipality"],
@@ -323,15 +362,15 @@ def municipality_detail(code: str) -> dict:
 # --------------------------------------------------------------------------
 
 
-@lru_cache(maxsize=1)
+@loaded_once
 def forecast_history() -> dict[str, pd.DataFrame]:
     """Observed series of every forecast group (wide: one column per scope)."""
-    if not WAREHOUSE_PATH.exists():
-        raise WarehouseMissing("The Data Warehouse has not been built yet. Run python -m etl.run_pipeline first.")
+    require_warehouse()
     return forecast.prepare_series(forecast.load_tables())
 
 
 def scope_name(variable: str, scope: str) -> str:
+    """The name of a forecast's scope: Spain, a region or an electricity system."""
     if variable == "co2_intensity_t_per_mwh":
         return ELECTRICITY_SYSTEMS.get(scope, scope)
     return "Spain" if scope == "ES" else region_name(scope)
@@ -388,19 +427,20 @@ def forecast_series(variable: str, scope: str, frequency: str) -> dict:
     if variable not in FORECAST_VARIABLES:
         raise KeyError(variable)
     meta = FORECAST_VARIABLES[variable]
-    future = query(
-        "SELECT period, method, specification, value, lower_80, upper_80, lower_95, upper_95 FROM fact_forecast "
-        "WHERE variable = ? AND scope_code = ? AND frequency = ? ORDER BY period",
-        [variable, scope, frequency],
-    )
+    group = _history_group(variable, scope)
+    with warehouse() as connection:
+        future = query(
+            "SELECT period, method, specification, value, lower_80, upper_80, lower_95, upper_95 FROM fact_forecast "
+            "WHERE variable = ? AND scope_code = ? AND frequency = ? ORDER BY period",
+            [variable, scope, frequency], connection,
+        )
+        accuracy = query(
+            "SELECT method, mape_pct, coverage_80_pct, coverage_95_pct, forecasts, selected "
+            "FROM fact_forecast_accuracy WHERE series_group = ? ORDER BY mape_pct",
+            [group], connection,
+        )
     if future.empty:
         raise KeyError(f"{variable}/{scope}/{frequency}")
-    group = _history_group(variable, scope)
-    accuracy = query(
-        "SELECT method, mape_pct, coverage_80_pct, coverage_95_pct, forecasts, selected "
-        "FROM fact_forecast_accuracy WHERE series_group = ? ORDER BY mape_pct",
-        [group],
-    )
     observed = observed_series(variable, scope, frequency)
     scale = meta["scale"]
     future["period"] = pd.to_datetime(future["period"])
@@ -437,7 +477,7 @@ def _headline(variable: str, scope: str) -> dict:
     }
 
 
-@lru_cache(maxsize=1)
+@loaded_once
 def overview() -> dict:
     """Key figures, the top municipalities and the forecast headlines."""
     from etl.run_pipeline import STEPS
@@ -557,21 +597,62 @@ def simulator_schema() -> dict:
                      "suitability_weight": SUITABILITY_WEIGHT, "start_year": first_year,
                      "exclude_high_regulatory_risk": False},
         "domains": [{"key": key, "label": label} for key, (label, _) in DOMAINS.items()],
-        "start_years": [first_year, first_year + 15],
+        "start_years": [first_year, first_year + simulator.START_YEAR_SPAN],
     })
 
 
+FORM_FIELDS = {item["name"]: item for group in FORM for item in group["fields"]}
+ADJUSTABLE_ASSUMPTIONS = {item["name"]: item for item in ASSUMPTION_FIELDS}
+
+
+def check_limits(values: dict, specs: dict[str, dict]) -> None:
+    """Refuse values outside the limits the form shows (``min`` and ``max``).
+
+    The same limits bound the API, so no request can ask for a data center
+    the form could not describe. Percentages shown in the form (``percent``)
+    are shares in the simulator: 10-100 % in the form is 0.1-1 here. Types
+    are checked first, so the comparison never fails.
+    """
+    for name, value in values.items():
+        spec = specs.get(name)
+        if spec is None or "min" not in spec or value is None:
+            continue
+        simulator.check_number(name, value)
+        scale = 100 if spec.get("percent") else 1
+        low, high = spec["min"] / scale, spec["max"] / scale
+        if not low <= value <= high:
+            raise simulator.SimulationError(f"{name} must be between {low:g} and {high:g}")
+
+
+def build_center(values: dict | None) -> simulator.DataCenter:
+    """The data center with the given inputs, checked against the form's limits."""
+    values = values or {}
+    if not isinstance(values, dict):
+        raise simulator.SimulationError("center must be an object of input values")
+    center = simulator.with_values(simulator.DataCenter(), **values)
+    check_limits(values, FORM_FIELDS)
+    return center
+
+
 def build_assumptions(values: dict | None) -> simulator.Assumptions:
-    """Assumptions with the given overrides; unknown names are rejected."""
+    """Assumptions with the given overrides.
+
+    Only the assumptions the form offers can be changed (the others keep
+    their documented defaults); unknown names are rejected, and every
+    value is checked for its type and the form's limits.
+    """
     values = values or {}
     known = {item.name for item in fields(simulator.Assumptions)}
     unknown = set(values) - known
     if unknown:
         raise simulator.SimulationError(f"unknown assumptions: {', '.join(sorted(unknown))}")
-    for name, value in values.items():
-        if name != "wue_by_cooling" and not isinstance(value, bool) and value is not None and value < 0:
-            raise simulator.SimulationError(f"{name} cannot be negative")
-    return replace(simulator.Assumptions(), **values)
+    fixed = set(values) - set(ADJUSTABLE_ASSUMPTIONS)
+    if fixed:
+        raise simulator.SimulationError(f"assumptions that keep their documented defaults: {', '.join(sorted(fixed))}")
+    assumptions = replace(simulator.Assumptions(), **values)
+    assumptions.validate()
+    check_limits(values, ADJUSTABLE_ASSUMPTIONS)
+    return assumptions
 
 
 RANKING_COLUMNS = [
@@ -598,7 +679,7 @@ def run_simulation(
     map, and the year-by-year outlook, checks and territorial impact at
     ``municipality`` (the best recommended one when not given).
     """
-    center = simulator.with_values(simulator.DataCenter(), **(center_values or {}))
+    center = build_center(center_values)
     assumptions = build_assumptions(assumption_values)
     ctx = context()
     result = simulator.simulate(center, ctx, weights, suitability_weight, start_year, assumptions,
