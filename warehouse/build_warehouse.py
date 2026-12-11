@@ -13,6 +13,7 @@ Usage:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import duckdb
@@ -276,8 +277,19 @@ def derive_metrics(connection: duckdb.DuckDBPyConnection) -> None:
         logger.info("Derived %s for %d rows", column, filled)
 
 
+def _remove_database(path: Path) -> None:
+    """Delete a DuckDB file and its write-ahead log, if they exist."""
+    for file in (path, path.with_name(path.name + ".wal")):
+        file.unlink(missing_ok=True)
+
+
 def build(warehouse_path: Path = WAREHOUSE_PATH) -> Path:
-    """Rebuild the warehouse file and load all available data into it."""
+    """Rebuild the warehouse file and load all available data into it.
+
+    The new warehouse is built in a separate file that replaces the old one
+    only when every table has loaded, so a failed build keeps the previous
+    warehouse and a running application never reads a half-built one.
+    """
     municipalities_path = PROCESSED_DIR / "dim_municipality.parquet"
     if not municipalities_path.exists():
         raise FileNotFoundError(
@@ -285,14 +297,20 @@ def build(warehouse_path: Path = WAREHOUSE_PATH) -> Path:
         )
 
     warehouse_path.parent.mkdir(parents=True, exist_ok=True)
-    for stale_file in (warehouse_path, warehouse_path.with_suffix(".duckdb.wal")):
-        stale_file.unlink(missing_ok=True)
-
-    with duckdb.connect(str(warehouse_path)) as connection:
-        create_schema(connection)
-        load_dimensions(connection, attach_geography(pd.read_parquet(municipalities_path)))
-        load_facts(connection)
-        derive_metrics(connection)
+    building_path = warehouse_path.with_name(f"{warehouse_path.stem}.building{warehouse_path.suffix}")
+    _remove_database(building_path)
+    try:
+        with duckdb.connect(str(building_path)) as connection:
+            create_schema(connection)
+            load_dimensions(connection, attach_geography(pd.read_parquet(municipalities_path)))
+            load_facts(connection)
+            derive_metrics(connection)
+            connection.execute("CHECKPOINT")
+    except BaseException:
+        _remove_database(building_path)
+        raise
+    warehouse_path.with_name(warehouse_path.name + ".wal").unlink(missing_ok=True)
+    os.replace(building_path, warehouse_path)
     logger.info("Warehouse ready at %s", warehouse_path)
     return warehouse_path
 

@@ -7,7 +7,7 @@ import pytest
 
 duckdb = pytest.importorskip("duckdb")
 
-from warehouse import build_warehouse  # noqa: E402
+from warehouse import build_warehouse
 
 FACT_TABLES = {
     "fact_demographics",
@@ -550,3 +550,42 @@ def test_forecasts_replace_the_previous_run_and_split_by_municipality(tmp_path) 
     assert split["28006"] == pytest.approx(30e6 / 28)
     assert split["08019"] == pytest.approx(45e6)
     assert upper == pytest.approx(36e6 / 28)
+
+
+needs_processed = pytest.mark.skipif(
+    not (build_warehouse.PROCESSED_DIR / "dim_municipality.parquet").exists(),
+    reason="the processed zone has not been built",
+)
+
+
+@needs_processed
+def test_a_failed_build_keeps_the_previous_warehouse(tmp_path, monkeypatch) -> None:
+    """The build writes a separate file and replaces the warehouse only when it succeeds."""
+    target = tmp_path / "rackcast.duckdb"
+    with duckdb.connect(str(target)) as connection:
+        connection.execute("CREATE TABLE marker AS SELECT 1 AS previous")
+
+    def broken(connection) -> None:
+        raise RuntimeError("a fact table failed its validation")
+
+    monkeypatch.setattr(build_warehouse, "load_facts", broken)
+    with pytest.raises(RuntimeError, match="failed its validation"):
+        build_warehouse.build(target)
+    with duckdb.connect(str(target), read_only=True) as connection:
+        assert connection.execute("SELECT previous FROM marker").fetchone() == (1,)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["rackcast.duckdb"]
+
+
+@needs_processed
+def test_a_successful_build_replaces_the_warehouse(tmp_path, monkeypatch) -> None:
+    target = tmp_path / "rackcast.duckdb"
+    with duckdb.connect(str(target)) as connection:
+        connection.execute("CREATE TABLE marker AS SELECT 1 AS previous")
+    monkeypatch.setattr(build_warehouse, "load_facts", lambda connection: None)
+    monkeypatch.setattr(build_warehouse, "derive_metrics", lambda connection: None)
+    assert build_warehouse.build(target) == target
+    with duckdb.connect(str(target), read_only=True) as connection:
+        tables = {row[0] for row in connection.execute("SELECT table_name FROM information_schema.tables").fetchall()}
+        assert "marker" not in tables
+        assert connection.execute("SELECT COUNT(*) FROM dim_municipality").fetchone()[0] > 8000
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["rackcast.duckdb"]
