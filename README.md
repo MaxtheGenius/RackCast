@@ -21,11 +21,7 @@ RackCast combines territorial data (demographics, energy, water, climate, teleco
 
 ## Architecture
 
-```
-Open data sources ──► ETL (Python) ──► Data Lake ──► Data Warehouse ──► ML models ──► Simulator + Dashboards
- INE, REE, MITECO,     etl/             data/raw        warehouse/          models/        app/
- AEMET, CNMC, ...                       data/processed  (DuckDB, star schema)
-```
+![RackCast data flow: open data sources, ETL, Data Lake, Data Warehouse, models and web application](docs/assets/architecture.png)
 
 | Layer | Technology | Folder |
 |---|---|---|
