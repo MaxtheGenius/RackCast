@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Build, type checking, linting and browser tests of the RackCast web application",
+  "author": "Maxime Pol Marcet <mpolmarcet.17@gmail.com>",
   "license": "UNLICENSED",
   "type": "module",
   "engines": {

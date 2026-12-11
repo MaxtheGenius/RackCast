@@ -75,7 +75,14 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="RackCast", version="1.0", docs_url=None, redoc_url=None, lifespan=lifespan)
+app = FastAPI(
+    title="RackCast",
+    version="1.0",
+    description="Data center viability, scenario simulator and ten-year forecasts for every Spanish municipality. Created by Maxime Pol Marcet.",
+    docs_url=None,
+    redoc_url=None,
+    lifespan=lifespan,
+)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 

@@ -1,5 +1,7 @@
 # User Guide
 
+Created by Maxime Pol Marcet.
+
 > To be completed as the project progresses.
 
 ## Accessing the application

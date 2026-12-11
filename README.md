@@ -6,7 +6,7 @@
 
 **A Big Data platform that predicts how viable it is to build a data center in any municipality in Spain.**
 
-Project 3 · Professional Training Master's Degree in Artificial Intelligence and Big Data (Stucom).
+Project 3 · Professional Training Master's Degree in Artificial Intelligence and Big Data (Stucom). Created by Maxime Pol Marcet.
 
 ---
 

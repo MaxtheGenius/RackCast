@@ -1,5 +1,7 @@
 # Installation and Deployment Guide
 
+Created by Maxime Pol Marcet.
+
 > To be completed as the project progresses.
 
 ## Requirements
