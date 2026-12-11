@@ -137,7 +137,7 @@ export async function render(root) {
     </div>
   </section>
 
-  <section class="section section--alt after-configurator" aria-labelledby="figures-title">
+  <section class="section section--alt" aria-labelledby="figures-title">
     <div class="container">
       <div class="section-head section-head--center">
         <p class="eyebrow">RackCast in numbers</p>

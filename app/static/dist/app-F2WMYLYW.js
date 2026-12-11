@@ -199,7 +199,7 @@ var ka=Object.defineProperty;var ee=(e,a)=>{for(var t in a)ka(e,t,{get:a[t],enum
     </div>
   </section>
 
-  <section class="section section--alt after-configurator" aria-labelledby="figures-title">
+  <section class="section section--alt" aria-labelledby="figures-title">
     <div class="container">
       <div class="section-head section-head--center">
         <p class="eyebrow">RackCast in numbers</p>
@@ -413,4 +413,4 @@ var ka=Object.defineProperty;var ee=(e,a)=>{for(var t in a)ka(e,t,{get:a[t],enum
   </div></section>
   <span class="visually-hidden">Loading</span>
 </div>`;async function $a(){let{page:e,params:a,query:t}=mt(),s=++me,i=Y&&Y.name===e?fe[e].update:void 0;if(i){i(a,t);return}Y&&fe[Y.name].leave?.(),H(),Q(),ft(e),Y={name:e},f(D,vt),D.dataset.view=String(s),D.setAttribute("aria-busy","true"),window.scrollTo({top:0,behavior:"instant"});try{if(await fe[e].render(D,a,t),s!==me)return;Ke(),He(D)}catch(r){if(s!==me)return;console.error(r),f(D,R(r)),Y=null}finally{s===me&&D.removeAttribute("aria-busy")}}document.addEventListener("click",e=>{let a=e.target instanceof Element?e.target.closest('a[href^="#/"]'):null;if(!a||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey)return;let t=a.getAttribute("href"),s=location.hash||"#/";(t===s||t==="#/"&&s==="#")&&(e.preventDefault(),Q(),window.scrollTo({top:0,behavior:"smooth"}))});function gt(){let e=p("#menu-toggle");e.addEventListener("click",()=>{let a=!p("#nav").classList.contains("is-open");p("#nav").classList.toggle("is-open",a),e.setAttribute("aria-expanded",String(a)),e.setAttribute("aria-label",a?"Close the menu":"Open the menu")}),L(".nav a").forEach(a=>a.addEventListener("click",Q)),document.addEventListener("keydown",a=>{a.key==="Escape"&&p("#nav").classList.contains("is-open")&&(Q(),e.focus())}),document.addEventListener("click",a=>{let t=a.target instanceof Element&&a.target.closest("#nav, #menu-toggle");p("#nav").classList.contains("is-open")&&!t&&Q()})}Ze();gt();window.addEventListener("hashchange",$a);$a();export{mt as parseHash};
-//# sourceMappingURL=app-6FZ56PO6.js.map
+//# sourceMappingURL=app-F2WMYLYW.js.map
