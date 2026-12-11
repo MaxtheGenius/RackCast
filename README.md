@@ -44,7 +44,7 @@ RackCast/
 ├── etl/                # One script per data source, plus the orchestrator
 ├── notebooks/          # Exploratory analysis, viability model and forecasts
 ├── models/             # Viability model and time series forecasts
-├── app/                # Web application: API (FastAPI), frontend (static/) and its build (build/)
+├── app/                # Web application: API (FastAPI), frontend (static/, built into static/dist) and build scripts (build/)
 ├── tests/              # Tests (pytest; browser tests with Playwright in tests/e2e)
 └── docs/               # Installation guide, user guide and assets
 ```
@@ -82,11 +82,11 @@ The frontend is committed already built, so Node.js is only needed to change it 
 
 ## Deliverables
 
-- [ ] Project specification document (data sources, dashboard, data analysis, data visualization, data management and storage)
-- [ ] Working prototype of the prediction platform (this repository)
+- [x] Project specification document (data sources, dashboard, data analysis, data visualization, data management and storage), delivered as the Google Doc "P3 | RackCast"
+- [x] Working prototype of the prediction platform: this repository, with the ETL pipeline (`etl/`), the Data Warehouse (`warehouse/`), the models and the simulator (`models/`), the analysis notebooks (`notebooks/`), the web application (`app/`) and the tests (`tests/`)
 - [ ] Video of the system running through several test cases
-- [ ] Installation and deployment guide
-- [ ] End-user guide
+- [x] [Installation and deployment guide](docs/installation_guide.md)
+- [x] [End-user guide](docs/user_guide.md)
 
 ## Author
 
