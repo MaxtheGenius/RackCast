@@ -16,7 +16,7 @@ let index = [];
  * Lower case without accents, so that "cadiz" finds Cádiz.
  * @param {string} text
  */
-function normalise(text) {
+function normalize(text) {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
@@ -37,7 +37,7 @@ export function attachSearch(container, items, onPick, placeholder = "Search 8,1
   </div>`);
   const input = /** @type {HTMLInputElement} */ ($("input", container));
   const list = $("ul", container);
-  const keyed = items.map((item) => ({ ...item, key: normalise(`${item.name} ${item.province}`) }));
+  const keyed = items.map((item) => ({ ...item, key: normalize(`${item.name} ${item.province}`) }));
   /** @type {typeof keyed} */
   let matches = [];
   let active = -1;
@@ -64,7 +64,7 @@ export function attachSearch(container, items, onPick, placeholder = "Search 8,1
   };
 
   input.addEventListener("input", () => {
-    const query = normalise(input.value.trim());
+    const query = normalize(input.value.trim());
     if (!query) {
       matches = [];
       close();
@@ -73,7 +73,7 @@ export function attachSearch(container, items, onPick, placeholder = "Search 8,1
     // Exact names first, then names that start with the query (shorter first),
     // then names with a word that starts with it, then any other match.
     const score = (/** @type {typeof keyed[number]} */ item) => {
-      const name = normalise(item.name);
+      const name = normalize(item.name);
       if (name === query) return 0;
       if (name.startsWith(query)) return 1;
       if (name.split(/[\s/-]+/).some((word) => word.startsWith(query))) return 2;

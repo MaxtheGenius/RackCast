@@ -4410,7 +4410,7 @@
 <circle cx="417.2" cy="742.0" r="2.18" fill="#C8F135"/>
 <text x="423.75" y="744.40" font-size="6.5" font-weight="400" fill="#EEF1EC">72 or more</text>
 <text x="330.00" y="759.00" font-size="6.5" font-weight="400" fill="#EEF1EC">Scores built from 26 official open data sources, including INE,</text>
-<text x="330.00" y="768.50" font-size="6.5" font-weight="400" fill="#EEF1EC">Red Eléctrica, AEMET, MITECO, IGN and the Cadastre.</text>
+<text x="330.00" y="768.50" font-size="6.5" font-weight="400" fill="#EEF1EC">Red Eléctrica, AEMET, MITECO, IGN and Catastro.</text>
 <rect id="footer-rule" x="42.52" y="786" width="510.24" height="0.5" fill="#EEF1EC"/>
 <text x="42.52" y="802.00" font-size="6.6" font-weight="500" fill="#C8F135" letter-spacing="1.8">FORECAST YOUR FOOTPRINT</text>
 <text x="552.76" y="802.00" font-size="7" font-weight="400" fill="#EEF1EC" text-anchor="end">Created by Maxime Pol Marcet · github.com/MaxtheGenius/RackCast</text>

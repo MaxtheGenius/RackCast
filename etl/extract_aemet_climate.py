@@ -93,7 +93,7 @@ EXTREME_HEAT_THRESHOLD_C = 35.0
 # A station-year needs this many valid days of a variable (about 82 %).
 MIN_VALID_DAYS = 300
 # Municipal values are interpolated from this many nearest stations.
-NEIGHBOUR_STATIONS = 4
+NEIGHBOR_STATIONS = 4
 # Each year must have at least this many usable temperature stations.
 MIN_STATIONS_PER_YEAR = 500
 # Plausible ranges of the municipal annual values.
@@ -373,7 +373,7 @@ def interpolate(summary: pd.DataFrame, stations: pd.DataFrame, municipalities: p
                 group["latitude"].to_numpy(),
                 group["longitude"].to_numpy(),
                 group[column].to_numpy(),
-                neighbours=NEIGHBOUR_STATIONS,
+                neighbors=NEIGHBOR_STATIONS,
             )
         frames.append(result)
     climate = pd.concat(frames, ignore_index=True)

@@ -182,13 +182,13 @@ def inverse_distance_weighting(
     target_latitudes: np.ndarray,
     target_longitudes: np.ndarray,
     target_values: np.ndarray,
-    neighbours: int = 4,
+    neighbors: int = 4,
     power: float = 2.0,
     chunk_size: int = 512,
 ) -> np.ndarray:
     """Estimate a value at each origin from the nearest measured targets.
 
-    Each origin takes the average of its ``neighbours`` nearest targets,
+    Each origin takes the average of its ``neighbors`` nearest targets,
     weighted by ``1 / distance ** power``, so closer measurements count more.
     An origin that coincides with a target (closer than 10 meters) takes that
     target's value. Targets without a value (NaN) are ignored.
@@ -204,7 +204,7 @@ def inverse_distance_weighting(
     target_values = target_values[valid]
     if target_values.size == 0:
         raise ValueError("No target points with a value to interpolate from.")
-    neighbours = min(neighbours, target_values.size)
+    neighbors = min(neighbors, target_values.size)
 
     estimates = np.empty(origin_latitudes.size)
     for start in range(0, origin_latitudes.size, chunk_size):
@@ -215,7 +215,7 @@ def inverse_distance_weighting(
             target_latitudes[None, :],
             target_longitudes[None, :],
         )
-        nearest = np.argpartition(matrix, neighbours - 1, axis=1)[:, :neighbours]
+        nearest = np.argpartition(matrix, neighbors - 1, axis=1)[:, :neighbors]
         distances = np.take_along_axis(matrix, nearest, axis=1)
         values = target_values[nearest]
         weights = 1.0 / np.maximum(distances, 0.01) ** power

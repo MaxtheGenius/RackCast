@@ -105,7 +105,7 @@ def test_balance_of_the_default_data_center() -> None:
     assert flows.energy_mwh == pytest.approx(20 * 1.3 * 8760 * 0.8)
     assert flows.it_energy_mwh == pytest.approx(20 * 8760 * 0.8)
     assert flows.peak_mw == pytest.approx(26.0)
-    # Adiabatic cooling: 0.5 litres per kWh of IT energy.
+    # Adiabatic cooling: 0.5 liters per kWh of IT energy.
     assert flows.water_m3 == pytest.approx(flows.it_energy_mwh * 0.5)
     assert flows.grid_energy_mwh == flows.energy_mwh
     assert flows.renewable_covered_mwh == pytest.approx(flows.grid_energy_mwh / 2)
@@ -114,7 +114,7 @@ def test_balance_of_the_default_data_center() -> None:
 
 def test_given_values_override_the_derived_ones() -> None:
     center = sim.DataCenter(
-        annual_consumption_mwh=100_000, water_litres_per_day=10_000, initial_investment_eur=1e8,
+        annual_consumption_mwh=100_000, water_liters_per_day=10_000, initial_investment_eur=1e8,
         operating_costs_eur_year=1e6, peak_power_mw=30,
     )
     flows = sim.balance(center)
@@ -176,7 +176,7 @@ def test_cooling_type_sets_the_water_use() -> None:
     "changes",
     [
         {"pue": 0.9},
-        {"utilisation": 1.5},
+        {"utilization": 1.5},
         {"renewable_required_pct": 120},
         {"cooling_type": "liquid nitrogen"},
         {"tier": "V"},

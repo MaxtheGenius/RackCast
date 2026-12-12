@@ -160,7 +160,7 @@ export async function render(root) {
       <div class="section-head">
         <p class="eyebrow">Viability map</p>
         <h2 class="h2" id="map-title">Where a data center fits <em>today</em></h2>
-        <p class="lead">Seventy per cent suitability, scored indicator by indicator, and thirty per cent market fit, learned from the municipalities that already host one.</p>
+        <p class="lead">Seventy percent suitability, scored indicator by indicator, and thirty percent market fit, learned from the municipalities that already host one.</p>
       </div>
       <div class="split">
         <div class="card reveal">

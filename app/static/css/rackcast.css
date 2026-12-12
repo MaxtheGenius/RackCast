@@ -1348,7 +1348,7 @@ a.card:hover {
   min-width: 9.375rem;
 }
 
-/* The ranking on phones: one card per municipality, the table's columns as labelled rows. */
+/* The ranking on phones: one card per municipality, the table's columns as labeled rows. */
 .rank-cards {
   display: none;
   gap: var(--space-2);

@@ -32,7 +32,7 @@ def _write(path: Path, extra_region: str | None = None) -> Path:
     return path
 
 
-def test_every_ine_region_name_is_recognised() -> None:
+def test_every_ine_region_name_is_recognized() -> None:
     for code, name in INE_NAMES.items():
         assert water.REGION_CODES[water._key(name)] == code
 

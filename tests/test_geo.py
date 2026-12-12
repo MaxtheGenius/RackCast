@@ -82,7 +82,7 @@ def test_inverse_distance_weighting_prefers_closer_stations() -> None:
         np.array([40.0, 40.0, 41.0, 30.0]),
         np.array([-3.0, -2.0, -3.0, 0.0]),
         np.array([10.0, 20.0, 30.0, np.nan]),
-        neighbours=3,
+        neighbors=3,
     )
     # The first origin sits on a station and takes its value.
     assert estimates[0] == pytest.approx(10.0)

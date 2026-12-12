@@ -5,7 +5,7 @@ telecommunications, land and risks, socioeconomic and environmental
 profiles) plus the transport facts, so the models always use the same
 cleaned figures as the dashboards.
 
-``FEATURES`` is the catalogue of indicators: the domain each belongs to,
+``FEATURES`` is the catalog of indicators: the domain each belongs to,
 whether a higher value is better for a data center, its weight inside its
 domain for the suitability score, and whether the machine learning model
 uses it. Indicators derived from where data centers and Internet exchanges

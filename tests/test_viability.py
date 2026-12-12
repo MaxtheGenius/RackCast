@@ -12,11 +12,11 @@ from models import viability
 from models.features import DOMAINS, FEATURE_NAMES, FEATURES, ID_COLUMNS, MODEL_FEATURES
 
 # --------------------------------------------------------------------------
-# Feature catalogue and table
+# Feature catalog and table
 # --------------------------------------------------------------------------
 
 
-def test_feature_catalogue_is_consistent() -> None:
+def test_feature_catalog_is_consistent() -> None:
     assert len(FEATURE_NAMES) == len(set(FEATURE_NAMES))
     assert set(viability.DOMAIN_WEIGHTS) == set(DOMAINS)
     assert sum(viability.DOMAIN_WEIGHTS.values()) == 100

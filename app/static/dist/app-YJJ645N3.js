@@ -222,7 +222,7 @@ var _t=Object.defineProperty;var ee=(e,t)=>{for(var a in t)_t(e,a,{get:t[a],enum
       <div class="section-head">
         <p class="eyebrow">Viability map</p>
         <h2 class="h2" id="map-title">Where a data center fits <em>today</em></h2>
-        <p class="lead">Seventy per cent suitability, scored indicator by indicator, and thirty per cent market fit, learned from the municipalities that already host one.</p>
+        <p class="lead">Seventy percent suitability, scored indicator by indicator, and thirty percent market fit, learned from the municipalities that already host one.</p>
       </div>
       <div class="split">
         <div class="card reveal">
@@ -413,4 +413,4 @@ var _t=Object.defineProperty;var ee=(e,t)=>{for(var a in t)_t(e,a,{get:t[a],enum
   </div></section>
   <span class="visually-hidden">Loading</span>
 </div>`;async function kt(){let{page:e,params:t,query:a}=ba(),s=++fe,i=G&&G.name===e?ve[e].update:void 0;if(i){i(t,a);return}G&&ve[G.name].leave?.(),H(),Q(),ya(e),G={name:e},f(D,$a),D.dataset.view=String(s),D.setAttribute("aria-busy","true"),window.scrollTo({top:0,behavior:"instant"});try{if(await ve[e].render(D,t,a),s!==fe)return;Ke(),He(D)}catch(n){if(s!==fe)return;console.error(n),f(D,R(n)),G=null}finally{s===fe&&D.removeAttribute("aria-busy")}}document.addEventListener("click",e=>{let t=e.target instanceof Element?e.target.closest('a[href^="#/"]'):null;if(!t||e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey)return;let a=t.getAttribute("href"),s=location.hash||"#/";(a===s||a==="#/"&&s==="#")&&(e.preventDefault(),Q(),window.scrollTo({top:0,behavior:"smooth"}))});function wa(){let e=p("#menu-toggle");e.addEventListener("click",()=>{let t=!p("#nav").classList.contains("is-open");p("#nav").classList.toggle("is-open",t),e.setAttribute("aria-expanded",String(t)),e.setAttribute("aria-label",t?"Close the menu":"Open the menu")}),C(".nav a").forEach(t=>t.addEventListener("click",Q)),document.addEventListener("keydown",t=>{t.key==="Escape"&&p("#nav").classList.contains("is-open")&&(Q(),e.focus())}),document.addEventListener("click",t=>{let a=t.target instanceof Element&&t.target.closest("#nav, #menu-toggle");p("#nav").classList.contains("is-open")&&!a&&Q()})}Ze();wa();window.addEventListener("hashchange",kt);kt();export{ba as parseHash};
-//# sourceMappingURL=app-BG6MS27B.js.map
+//# sourceMappingURL=app-YJJ645N3.js.map

@@ -537,7 +537,7 @@ FORM = [
     ]},
     {"key": "energy", "label": "Energy", "fields": [
         {"name": "pue", "label": "PUE", "unit": "", "min": 1.0, "max": 2.5, "step": 0.01, "control": "range"},
-        {"name": "utilisation", "label": "Average IT load", "unit": "%", "min": 10, "max": 100, "step": 1,
+        {"name": "utilization", "label": "Average IT load", "unit": "%", "min": 10, "max": 100, "step": 1,
          "control": "range", "percent": True},
         {"name": "renewable_required_pct", "label": "Renewable energy required", "unit": "%", "min": 0, "max": 100,
          "step": 5, "control": "range"},
@@ -552,7 +552,7 @@ FORM = [
         {"name": "cooling_type", "label": "Cooling", "control": "segmented", "options": list(simulator.COOLING_TYPES)},
         {"name": "wue_l_per_kwh", "label": "WUE", "unit": "L/kWh", "min": 0, "max": 5, "step": 0.01, "optional": True,
          "hint": "Derived from the cooling type"},
-        {"name": "water_litres_per_day", "label": "Water use", "unit": "L/day", "min": 0, "max": 1e8, "step": 1000,
+        {"name": "water_liters_per_day", "label": "Water use", "unit": "L/day", "min": 0, "max": 1e8, "step": 1000,
          "optional": True, "hint": "Derived from the WUE and the IT energy"},
     ]},
     {"key": "connectivity", "label": "Connectivity", "fields": [

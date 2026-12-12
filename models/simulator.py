@@ -65,7 +65,7 @@ START_YEAR_SPAN = 15
 INTEGER_INPUTS = ("technical_rooms", "racks", "servers", "operators_required", "useful_life_years", "staff")
 TEXT_INPUTS = ("tier", "cooling_type")
 OPTIONAL_INPUTS = (
-    "annual_consumption_mwh", "peak_power_mw", "water_litres_per_day", "wue_l_per_kwh",
+    "annual_consumption_mwh", "peak_power_mw", "water_liters_per_day", "wue_l_per_kwh",
     "initial_investment_eur", "operating_costs_eur_year",
 )
 
@@ -100,7 +100,7 @@ class DataCenter:
 
     Defaults describe a mid-size colocation data center of 20 MW IT. Values
     left as ``None`` are derived from the others (for example the annual
-    consumption from the IT power, PUE and utilisation).
+    consumption from the IT power, PUE and utilization).
     """
 
     # Infrastructure
@@ -116,14 +116,14 @@ class DataCenter:
     annual_consumption_mwh: float | None = None
     peak_power_mw: float | None = None
     pue: float = 1.3
-    utilisation: float = 0.8  # average IT load as a share of the IT power
+    utilization: float = 0.8  # average IT load as a share of the IT power
     renewable_required_pct: float = 50.0  # covered by PPAs or guarantees of origin
     own_solar_mw: float = 0.0
     own_wind_mw: float = 0.0
     # Water
-    water_litres_per_day: float | None = None
+    water_liters_per_day: float | None = None
     cooling_type: str = "adiabatic"
-    wue_l_per_kwh: float | None = None  # litres per kWh of IT energy
+    wue_l_per_kwh: float | None = None  # liters per kWh of IT energy
     # Connectivity
     traffic_average_gbps: float = 100.0
     traffic_peak_gbps: float = 400.0
@@ -146,14 +146,14 @@ class DataCenter:
                 check_number(item.name, value, integer=item.name in INTEGER_INPUTS)
         if self.useful_life_years > MAX_USEFUL_LIFE_YEARS:
             raise SimulationError(f"useful_life_years cannot exceed {MAX_USEFUL_LIFE_YEARS}")
-        positive = ("built_area_m2", "it_power_mw", "pue", "utilisation", "useful_life_years")
+        positive = ("built_area_m2", "it_power_mw", "pue", "utilization", "useful_life_years")
         for name in positive:
             if not getattr(self, name) > 0:
                 raise SimulationError(f"{name} must be positive")
         if self.pue < 1:
             raise SimulationError("pue cannot be below 1 (the IT load itself)")
-        if self.utilisation > 1:
-            raise SimulationError("utilisation is a share of the IT power: at most 1")
+        if self.utilization > 1:
+            raise SimulationError("utilization is a share of the IT power: at most 1")
         if not 0 <= self.renewable_required_pct <= 100:
             raise SimulationError("renewable_required_pct must be between 0 and 100")
         if self.cooling_type not in COOLING_TYPES:
@@ -168,7 +168,7 @@ class DataCenter:
         for name in non_negative:
             if getattr(self, name) < 0:
                 raise SimulationError(f"{name} cannot be negative")
-        for name in ("annual_consumption_mwh", "peak_power_mw", "water_litres_per_day", "wue_l_per_kwh",
+        for name in ("annual_consumption_mwh", "peak_power_mw", "water_liters_per_day", "wue_l_per_kwh",
                      "initial_investment_eur", "operating_costs_eur_year"):
             value = getattr(self, name)
             if value is not None and value < 0:
@@ -316,11 +316,11 @@ class Balance:
 def balance(center: DataCenter, assumptions: Assumptions = DEFAULT_ASSUMPTIONS) -> Balance:
     """Energy, water and money flows of one year of operation.
 
-    Energy is the IT power × PUE × 8,760 hours × utilisation unless the
+    Energy is the IT power × PUE × 8,760 hours × utilization unless the
     annual consumption is given. Own solar and wind generation is consumed
     on site; the rest comes from the grid, and the required renewable share
     of it is covered by PPAs or guarantees of origin. Water is the IT energy
-    × WUE unless litres per day are given. The derived investment depends on
+    × WUE unless liters per day are given. The derived investment depends on
     the tier; IP transit is paid on the peak traffic, and the average
     traffic gives the data transferred in a year.
     """
@@ -329,7 +329,7 @@ def balance(center: DataCenter, assumptions: Assumptions = DEFAULT_ASSUMPTIONS) 
     energy = (
         center.annual_consumption_mwh
         if center.annual_consumption_mwh is not None
-        else center.it_power_mw * center.pue * HOURS_PER_YEAR * center.utilisation
+        else center.it_power_mw * center.pue * HOURS_PER_YEAR * center.utilization
     )
     it_energy = energy / center.pue
     peak = center.peak_power_mw if center.peak_power_mw is not None else center.it_power_mw * center.pue
@@ -341,8 +341,8 @@ def balance(center: DataCenter, assumptions: Assumptions = DEFAULT_ASSUMPTIONS) 
     grid = energy - own
     wue = center.wue_l_per_kwh if center.wue_l_per_kwh is not None else assumptions.wue_by_cooling[center.cooling_type]
     water = (
-        center.water_litres_per_day * 365 / 1000
-        if center.water_litres_per_day is not None
+        center.water_liters_per_day * 365 / 1000
+        if center.water_liters_per_day is not None
         else it_energy * 1000 * wue / 1000
     )
     investment = (
@@ -355,7 +355,7 @@ def balance(center: DataCenter, assumptions: Assumptions = DEFAULT_ASSUMPTIONS) 
         if center.operating_costs_eur_year is not None
         else investment * assumptions.other_opex_pct_of_investment / 100
     )
-    revenue = center.it_power_mw * 1000 * center.utilisation * assumptions.revenue_eur_per_kw_month * 12
+    revenue = center.it_power_mw * 1000 * center.utilization * assumptions.revenue_eur_per_kw_month * 12
     return Balance(
         energy_mwh=energy,
         it_energy_mwh=it_energy,
@@ -382,7 +382,7 @@ def design_checks(center: DataCenter, assumptions: Assumptions = DEFAULT_ASSUMPT
     ``critical``, or ``info`` for figures that are only reported) and a note: the average power per rack against the limit of
     the cooling type, the power per server, servers per rack (a 42U rack
     holds about 42 one-unit servers), racks per technical room, the IT power
-    per square metre, the power redundancy the tier requires, and the
+    per square meter, the power redundancy the tier requires, and the
     storage and computing capacity per MW.
     """
     center.validate()

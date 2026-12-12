@@ -8,7 +8,7 @@
 import { ApiError, get, post } from "../api.js";
 import { costChart, emissionsChart } from "../charts.js";
 import { $, $$, debounce, escape, setHTML, viewToken } from "../dom.js";
-import { capitalise, energy, money, number, withUnit } from "../format.js";
+import { capitalize, energy, money, number, withUnit } from "../format.js";
 import { icon } from "../icons.js";
 import { choropleth } from "../map.js";
 
@@ -29,7 +29,7 @@ const STATUS = { enough: "good", low: "good", limited: "warning", medium: "warni
  * @param {string} level a status (good, warning...) or a level (enough, low, high...)
  * @param {string} [label]
  */
-function chip(level, label = capitalise(level)) {
+function chip(level, label = capitalize(level)) {
   return `<span class="chip chip--${STATUS[level] || level || "warning"}">${escape(label)}</span>`;
 }
 
@@ -340,7 +340,7 @@ async function run(initial = null) {
 function failureMessage(error) {
   if (!(error instanceof ApiError)) return "The simulation could not run. Is the server still running?";
   const reason = error.message.replace(/\.+$/, "");
-  if (error.status === 422) return `Check the inputs: ${humanise(reason)}.`;
+  if (error.status === 422) return `Check the inputs: ${humanize(reason)}.`;
   if (error.status === 429) return "Too many simulations in a short time: wait a moment, then change an input again.";
   return `The simulation could not run: ${reason}.`;
 }
@@ -351,7 +351,7 @@ const schedule = debounce(run, 280);
  * Replace the technical input names in a server message with their labels.
  * @param {string} message
  */
-function humanise(message) {
+function humanize(message) {
   const fields = [...schema.groups.flatMap((g) => g.fields), ...schema.assumptions];
   /** @type {Record<string, string>} */
   const names = Object.fromEntries(fields.map((field) => [field.name, field.label]));

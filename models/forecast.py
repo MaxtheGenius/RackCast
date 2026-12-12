@@ -18,7 +18,7 @@ population                 year        Spain and the 19 regions
 
 Method:
 
-1. Every series is modelled on a scale where its changes are additive: the
+1. Every series is modeled on a scale where its changes are additive: the
    logarithm for quantities that grow by percentages (demand, price,
    population, carbon intensity) and the logit for shares, so forecasts
    never leave their valid range.
@@ -436,8 +436,8 @@ def mean(y: np.ndarray, horizon: int, period: int, n_paths: int, rng: np.random.
     The paths also draw the mean itself from its sampling distribution.
     """
     sigma = _residual_sd(y - y.mean())
-    centres = rng.normal(y.mean(), sigma / np.sqrt(len(y)), (n_paths, 1))
-    paths = centres + rng.normal(0, sigma, (n_paths, horizon))
+    centers = rng.normal(y.mean(), sigma / np.sqrt(len(y)), (n_paths, 1))
+    paths = centers + rng.normal(0, sigma, (n_paths, horizon))
     return MethodForecast(np.full(horizon, y.mean()), paths, "historical mean")
 
 

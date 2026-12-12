@@ -212,7 +212,7 @@ def transform(
 ) -> pd.DataFrame:
     """Flood exposure and seismic hazard of every municipality, validated.
 
-    Needs the geography and the water status steps: the flood maps are organised by river basin
+    Needs the geography and the water status steps: the flood maps are organized by river basin
     district.
     """
     for path, step in ((geography_path, "GISCO geography"), (water_status_path, "MITECO water status")):

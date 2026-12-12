@@ -1,6 +1,6 @@
 // Plotly charts in the RackCast style.
 //
-// Rules (from the data visualisation method of the project): one brand color
+// Rules (from the data visualization method of the project): one brand color
 // for single series, the two validated categorical colors for pairs, thin
 // marks, a recessive grid, hover read-outs on every mark, and no chart that
 // relies on color alone (series are also named in the card's legend).

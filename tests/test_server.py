@@ -93,12 +93,12 @@ def test_build_assumptions() -> None:
 
 
 def test_build_center_applies_the_form_limits() -> None:
-    assert services.build_center({"it_power_mw": 1000, "utilisation": 0.1}).it_power_mw == 1000
+    assert services.build_center({"it_power_mw": 1000, "utilization": 0.1}).it_power_mw == 1000
     with pytest.raises(simulator.SimulationError, match="between 0.5 and 1000"):
         services.build_center({"it_power_mw": 1001})
     # The form shows the load in percent; the simulator takes a share.
     with pytest.raises(simulator.SimulationError, match="between 0.1 and 1"):
-        services.build_center({"utilisation": 0.05})
+        services.build_center({"utilization": 0.05})
     with pytest.raises(simulator.SimulationError, match="between 5 and 30"):
         services.build_center({"useful_life_years": 40})
     # Every input of the form has limits the API applies.

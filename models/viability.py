@@ -4,7 +4,7 @@ The score combines two complementary views:
 
 1. **Suitability** (explainable, expert-weighted). Every indicator is turned
    into a 0-100 score by ranking the 8,132 municipalities against each
-   other (100 = best in Spain), in the direction that favours a data center
+   other (100 = best in Spain), in the direction that favors a data center
    (closer to the 400 kV grid, cooler, less water stress, lower seismic
    hazard, and so on). The indicators of each domain are averaged with the
    weights in ``models/features.py``, and the eight domain scores with
@@ -13,7 +13,7 @@ The score combines two complementary views:
 2. **Market fit** (learned). A classifier learns what the municipalities
    that already host a data center (PeeringDB facilities) have in common,
    from territorial indicators only: the indicators built from PeeringDB
-   itself are left out, so the model cannot simply recognise the answer.
+   itself are left out, so the model cannot simply recognize the answer.
    Only 34 municipalities host one and the others are not true negatives (a
    site may be suitable but still unbuilt), so the model ranks rather than
    classifies. Two candidates compete: LightGBM (gradient-boosted trees) and

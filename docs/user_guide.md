@@ -41,7 +41,7 @@ Every page has the same frame:
 
 Every municipality has a **viability score** from 0 to 100, which blends two views:
 
-- **Suitability (70 %)**: 43 territorial indicators in eight domains. Each indicator ranks the municipalities from 0 (the worst in Spain) to 100 (the best), in the direction that favours a data center; the indicators are averaged within their domain, and the domains are weighted:
+- **Suitability (70 %)**: 43 territorial indicators in eight domains. Each indicator ranks the municipalities from 0 (the worst in Spain) to 100 (the best), in the direction that favors a data center; the indicators are averaged within their domain, and the domains are weighted:
 
   | Domain | Weight | What it measures |
   |---|---|---|
@@ -111,7 +111,7 @@ The inputs are grouped as in the brief. Sliders also show their value; inputs ma
 | | Peak power | Auto | Replaces IT power × PUE in the grid check |
 | Water | Cooling | Adiabatic | Water per kWh of IT energy (air 0.1, adiabatic 0.5, evaporative 1.8, immersion 0.05 L/kWh) and the rack power it can handle |
 | | WUE | Auto | Replaces the water per kWh of the cooling type |
-| | Water use | Auto | Replaces the yearly water use with a daily figure in litres |
+| | Water use | Auto | Replaces the yearly water use with a daily figure in liters |
 | Connectivity | Average traffic | 100 Gbps | Data transferred in a year |
 | | Peak traffic | 400 Gbps | IP transit cost |
 | | Network operators within 50 km | 2 | Compared with the networks present within 50 km (reported) |
