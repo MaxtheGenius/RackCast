@@ -249,6 +249,7 @@ def validate(hazards: pd.DataFrame, raw_flood_dir: Path) -> None:
     reference = hazards.set_index("municipality_code")
 
     def value(code: str, column: str) -> float:
+        """The value of a column for a municipality, or NaN when it is missing."""
         found = reference[column].get(code) if code in reference.index else None
         return float("nan") if found is None or pd.isna(found) else float(found)
 

@@ -502,6 +502,7 @@ def ets(y: np.ndarray, horizon: int, period: int, n_paths: int, rng: np.random.G
         label = f"ETS(A,{'Ad' if spec['damped_trend'] else ('A' if spec['trend'] else 'N')},{'A' if spec['seasonal'] else 'N'})"
 
         def build(spec=spec):
+            """Fit this ETS specification to the series."""
             model = ETSModel(
                 y,
                 error="add",
@@ -569,7 +570,9 @@ def _arima_candidates(y: np.ndarray, period: int, structure: str):
             candidates.append((f"ARIMA({p},1,{q}) with drift", (p, 1, q), (0, 0, 0, 0), "c"))
 
     def builder(order, seasonal, trend):
+        """A function that fits this (S)ARIMA specification (one closure per candidate)."""
         def build():
+            """Fit the specification and reject a non-invertible moving-average term."""
             result = SARIMAX(y, order=order, seasonal_order=seasonal, trend=trend).fit(disp=False)
             check_invertible_ma(result.params, result.bse, result.model.param_names)
             return result

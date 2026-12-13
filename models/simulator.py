@@ -490,6 +490,7 @@ def yearly_outlook(
     tax = 1 + assumptions.electricity_tax_pct / 100
 
     def electricity_cost(wholesale: pd.Series) -> pd.Series:
+        """Cost of the grid energy at a wholesale price, with the tolls and the electricity tax."""
         return flows.grid_energy_mwh * (wholesale + assumptions.access_toll_eur_mwh) * tax
 
     outlook = pd.DataFrame(index=pd.Index(years, name="year"))
@@ -595,6 +596,7 @@ def reweighted_viability(
 def grid_capacity_mw(voltage_kv: pd.Series) -> pd.Series:
     """Largest peak load a connection at each voltage usually supports."""
     def capacity(kv) -> float:
+        """The largest usual connection at or below this voltage (0 without a substation)."""
         if pd.isna(kv) or kv <= 0:
             return 0.0
         eligible = [mw for level, mw in CONNECTION_CAPACITY_MW.items() if kv >= level]

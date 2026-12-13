@@ -85,6 +85,7 @@ The frontend is committed already built, so Node.js is only needed to change it 
 - [x] Project specification document (data sources, dashboard, data analysis, data visualization, data management and storage), delivered as the Google Doc "P3 | RackCast"
 - [x] Working prototype of the prediction platform: this repository, with the ETL pipeline (`etl/`), the Data Warehouse (`warehouse/`), the models and the simulator (`models/`), the analysis notebooks (`notebooks/`), the web application (`app/`) and the tests (`tests/`)
 - [ ] Video of the system running through several test cases
+- [x] Promotional video: RackCast in two minutes, with real screens of the application ([watch it on Google Drive](https://drive.google.com/file/d/1LPTpNcl0Vz3VPXLRhv4ZryDmeBU6AlTF/view?usp=sharing))
 - [x] [Installation and deployment guide](docs/installation_guide.md)
 - [x] [End-user guide](docs/user_guide.md)
 

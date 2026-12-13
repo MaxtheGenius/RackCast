@@ -96,6 +96,7 @@ def loaded_once(function: Callable[[], T]) -> Callable[[], T]:
 
     @wraps(function)
     def wrapper() -> T:
+        """Return the cached value, computing it once even when requests arrive together."""
         with lock:
             return cached()
 
@@ -385,6 +386,7 @@ def forecast_catalog() -> dict:
     table = query("SELECT DISTINCT variable, scope_code, frequency FROM fact_forecast")
 
     def frequencies(rows: pd.DataFrame) -> list[str]:
+        """The frequencies of a scope, yearly first."""
         return sorted(rows["frequency"].unique(), key=lambda frequency: frequency != "year")
 
     catalog = []

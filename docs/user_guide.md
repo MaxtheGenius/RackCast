@@ -155,7 +155,7 @@ The results column reads from the data center itself to the municipality chosen.
    - **Net present value** at the discount rate;
    - **Operating cost and revenue**: million EUR a year over the useful life, with the 80 % range that the price forecast gives the cost;
    - **Emissions**: the carbon footprint and the indirect emissions, in t CO2-eq a year;
-   - **Territorial impact**: direct jobs, indirect and induced jobs, jobs per 1,000 inhabitants, induced investment, local spending against the municipal income, vacant urban land used, land at cadastral value and the carbon footprint over the useful life.
+   - **Territorial impact**: direct jobs, indirect and induced jobs, jobs per 1,000 inhabitants (a sign of business attraction), induced investment, local spending against the municipal income, vacant urban land used, land at cadastral value and the carbon footprint over the useful life.
 
 The years after 2035, the forecast horizon, keep the values of 2035; the charts shade them as *Beyond the forecast*.
 
@@ -177,7 +177,7 @@ A municipality **passes the checks** when its grid is *Enough*, its water risk i
 - **Revenue** = IT power × average load × colocation price × 12, plus the electricity refunded by the customers when *Customers pay the electricity at cost* is on (the usual wholesale colocation contract).
 - **Return on investment** = (cash flow over the useful life − investment) / investment. The **payback year** is the first year in which the cumulative cash flow covers the investment; the **net present value** discounts every year's cash flow at the discount rate, with the investment at year 0.
 - **Carbon footprint** (market-based) = grid energy not covered by renewable purchases × the forecast carbon intensity of the municipality's electricity system (peninsular, Balearic, Canary, Ceuta or Melilla). **Indirect emissions** (location-based) count all the grid energy.
-- **Jobs.** Direct jobs are the staff; the local total is 2.74 jobs per MW of IT power, or the staff if larger, and the indirect and induced jobs are the difference.
+- **Jobs.** Direct jobs are the staff; the local total is 2.74 jobs per MW of IT power, or the staff if larger, and the indirect and induced jobs are the difference. The local total per 1,000 inhabitants is a sign of business attraction.
 - **Induced investment** = 20 % of the investment, spent in the area during construction. **Local spending against the municipal income** = (staff cost + other operating costs) / (population × gross income per person), the closest official measure of the municipality's GDP.
 - **Land.** The built area as a share of the municipality's vacant urban land, and its cost at the average cadastral value of urban land (a tax value, below the market price).
 

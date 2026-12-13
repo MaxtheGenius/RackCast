@@ -321,6 +321,7 @@ class SecurityHeaders:
             return
 
         async def send_with_headers(message: Message) -> None:
+            """Add the security headers to the start of the response."""
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 for name, value in self.HEADERS.items():
@@ -351,6 +352,7 @@ class StaticCacheHeaders:
         )
 
         async def send_with_cache_headers(message: Message) -> None:
+            """Set Cache-Control on successful responses: long for hashed files, revalidate for the rest."""
             if message["type"] == "http.response.start" and message["status"] == 200:
                 MutableHeaders(scope=message)["Cache-Control"] = (
                     "public, max-age=31536000, immutable" if hashed else "no-cache"
