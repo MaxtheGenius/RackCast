@@ -129,6 +129,43 @@ test("the search finds a municipality without its accents", async ({ page }) => 
   await expect(page).toHaveURL(/#\/explore\/11012$/);
 });
 
+test("clicking a municipality on the map opens its profile", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the map is clicked with a mouse");
+  /**
+   * Point at a municipality of the overview map, as a hand would, and click it.
+   * @param {string} name
+   * @param {number} lon
+   * @param {number} lat
+   */
+  async function clickMap(name, lon, lat) {
+    await open(page, "/", "dark");
+    const map = page.locator("#overview-map");
+    await map.evaluate((element) => scrollTo({ top: element.getBoundingClientRect().top + scrollY - 120, behavior: "instant" }));
+    await page.waitForTimeout(300);
+    const point = await map.evaluate((element, [x, y]) => {
+      const view = element._fullLayout.map._subplot.map;
+      const at = view.project([x, y]);
+      const box = view.getCanvas().getBoundingClientRect();
+      return { x: box.left + at.x, y: box.top + at.y };
+    }, [lon, lat]);
+    for (let step = 5; step >= 0; step--) {
+      await page.mouse.move(point.x - step * 4, point.y);
+      await page.waitForTimeout(40);
+    }
+    // Click once the map reads out the municipality under the pointer.
+    await expect(map.locator(".hoverlayer .hovertext")).toContainText(name);
+    await page.mouse.click(point.x, point.y);
+  }
+  // Any municipality: Madrid.
+  await clickMap("Madrid", -3.7038, 40.4168);
+  await expect(page).toHaveURL(/#\/explore\/28079$/);
+  await expect(page.locator("#muni-head h1")).toHaveText("Madrid");
+  // The highlighted one, under its marker: León, the most viable.
+  await clickMap("León", -5.5703, 42.5987);
+  await expect(page).toHaveURL(/#\/explore\/24089$/);
+  await expect(page.locator("#muni-head h1")).toHaveText("León");
+});
+
 test.describe("simulator", () => {
   /** Wait until the simulation of the last change has been drawn. */
   async function settled(page) {

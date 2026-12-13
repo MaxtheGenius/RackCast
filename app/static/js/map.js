@@ -255,9 +255,11 @@ export async function choropleth(element, { codes, values, muted = [], highlight
   function bindClicks(target) {
     if (!onSelect || target.dataset.bound) return;
     target.dataset.bound = "true";
-    target.on("plotly_click", (/** @type {{ points?: { location?: string }[] }} */ event) => {
+    target.on("plotly_click", (/** @type {{ points?: { location?: string, lon?: number }[] }} */ event) => {
       const point = event.points && event.points[0];
-      if (point && point.location) onSelect(point.location);
+      // The marker of the highlighted municipality lies over its shape: a click on it opens that municipality.
+      const code = point && (point.location || (point.lon !== undefined ? highlight : undefined));
+      if (code) onSelect(code);
     });
   }
 }
