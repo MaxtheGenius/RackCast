@@ -84,7 +84,15 @@ The frontend is committed already built, so Node.js is only needed to change it 
 
 - [x] Project specification document (data sources, dashboard, data analysis, data visualization, data management and storage), delivered as the Google Doc "P3 | RackCast"
 - [x] Working prototype of the prediction platform: this repository, with the ETL pipeline (`etl/`), the Data Warehouse (`warehouse/`), the models and the simulator (`models/`), the analysis notebooks (`notebooks/`), the web application (`app/`) and the tests (`tests/`)
-- [ ] Video of the system running through several test cases
+- [x] Video of the system running through eight test cases, recorded on the running application with an English narration ([watch it on Google Drive](https://drive.google.com/file/d/1Um5Mtnte5tJC4L2C9P_9EmrIJsyLi1e0/view?usp=sharing)):
+  1. Score every municipality: the viability map and ranking, and the profile of León
+  2. A 20 MW data center in León: energy, water, design checks, the municipalities that pass, cost, return, jobs and carbon
+  3. 200 MW with evaporative cooling: the design checks flag the racks, then immersion cooling clears them
+  4. 100 % renewable energy with 20 MW of own solar panels
+  5. A maximum latency of 3 ms
+  6. The least regulatory or environmental risk, and a new weighting of the domains
+  7. Las Palmas de Gran Canaria, on the grid of the Canary Islands
+  8. The ten-year forecasts, yearly and monthly
 - [x] Promotional video: RackCast in two minutes, with real screens of the application ([watch it on Google Drive](https://drive.google.com/file/d/1LPTpNcl0Vz3VPXLRhv4ZryDmeBU6AlTF/view?usp=sharing))
 - [x] [Installation and deployment guide](docs/installation_guide.md)
 - [x] [End-user guide](docs/user_guide.md)

@@ -2,7 +2,7 @@
 
 Created by Maxime Pol Marcet.
 
-RackCast helps decide where to build a data center in Spain. It scores every one of the 8,132 Spanish municipalities, simulates the data center you describe in each of them, and forecasts the next ten years of electricity demand, prices, emissions and population. This guide explains every page of the web application, every input and result of the simulator, and how to read them. To install and start the application, see the [installation guide](installation_guide.md).
+RackCast helps decide where to build a data center in Spain. It scores every one of the 8,132 Spanish municipalities, simulates the data center you describe in each of them, and forecasts the next ten years of electricity demand, prices, emissions and population. This guide explains every page of the web application, every input and result of the simulator, and how to read them. To install and start the application, see the [installation guide](installation_guide.md). To see it in use first, watch the [system demo](https://drive.google.com/file/d/1Um5Mtnte5tJC4L2C9P_9EmrIJsyLi1e0/view?usp=sharing): eight test cases on the running application, with an English narration.
 
 - [Accessing the application](#accessing-the-application)
 - [How the viability score works](#how-the-viability-score-works)

@@ -292,7 +292,7 @@ Then:
 
 Run `npm run build` after any change to `app/static` and commit the result: the Python test suite fails while the build is older than its sources.
 
-The browser tests start the application on port 8765 with the Python of the active environment (activate `.venv` first, or set the `PYTHON` variable to its interpreter) and need the warehouse. On every page, in both themes, they check that nothing is logged as an error, that nothing scrolls sideways, that every chart and map is drawn, that axe finds no WCAG 2.1 AA violation, and that the rendered HTML passes html-validate; then they use the theme switch, the search, the simulator inputs, its error messages and its ranking, and the forecast tabs.
+The browser tests start the application on port 8765 with the Python of the active environment (activate `.venv` first, or set the `PYTHON` variable to its interpreter) and need the warehouse. On every page, in both themes, they check that nothing is logged as an error, that nothing scrolls sideways, that every chart and map is drawn, that axe finds no WCAG 2.1 AA violation, and that the rendered HTML passes html-validate; then they use the theme switch, the search, a click on the map (on a desktop screen), the simulator inputs, its error messages and its ranking, and the forecast tabs.
 
 ## Deployment
 
