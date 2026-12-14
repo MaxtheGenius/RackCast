@@ -82,7 +82,7 @@ The frontend is committed already built, so Node.js is only needed to change it 
 
 ## Deliverables
 
-- [x] Project specification document (data sources, dashboard, data analysis, data visualization, data management and storage), delivered as the Google Doc "P3 | RackCast"
+- [x] Project specification document (data sources, dashboard, data analysis, data visualization, data management and storage), delivered as the Google Doc "P3 | RackCast" ([read it on Google Docs](https://docs.google.com/document/d/10df77DduB-q2oKIQGKkc_XgohYs1ZA45wGu3i1cfZ8M/edit?usp=sharing))
 - [x] Working prototype of the prediction platform: this repository, with the ETL pipeline (`etl/`), the Data Warehouse (`warehouse/`), the models and the simulator (`models/`), the analysis notebooks (`notebooks/`), the web application (`app/`) and the tests (`tests/`)
 - [x] Video of the system running through eight test cases, recorded on the running application with an English narration ([watch it on Google Drive](https://drive.google.com/file/d/1Um5Mtnte5tJC4L2C9P_9EmrIJsyLi1e0/view?usp=sharing)):
   1. Score every municipality: the viability map and ranking, and the profile of León
