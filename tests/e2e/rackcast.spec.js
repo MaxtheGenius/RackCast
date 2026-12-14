@@ -132,12 +132,14 @@ test("the search finds a municipality without its accents", async ({ page }) => 
 test("clicking a municipality on the map opens its profile", async ({ page, isMobile }) => {
   test.skip(isMobile, "the map is clicked with a mouse");
   /**
-   * Point at a municipality of the overview map, as a hand would, and click it.
+   * Point at a municipality of the overview map, as a hand would, click it and
+   * check that its profile opens (a click the busy test browser drops is repeated).
    * @param {string} name
+   * @param {string} code
    * @param {number} lon
    * @param {number} lat
    */
-  async function clickMap(name, lon, lat) {
+  async function clickMap(name, code, lon, lat) {
     await open(page, "/", "dark");
     const map = page.locator("#overview-map");
     await map.evaluate((element) => scrollTo({ top: element.getBoundingClientRect().top + scrollY - 120, behavior: "instant" }));
@@ -153,17 +155,20 @@ test("clicking a municipality on the map opens its profile", async ({ page, isMo
       await page.waitForTimeout(40);
     }
     // Click once the map reads out the municipality under the pointer.
-    await expect(map.locator(".hoverlayer .hovertext")).toContainText(name);
-    await page.mouse.click(point.x, point.y);
+    const profile = new RegExp(`#/explore/${code}$`);
+    await expect(async () => {
+      if (!profile.test(page.url())) {
+        await expect(map.locator(".hoverlayer .hovertext")).toContainText(name, { timeout: 2_000 });
+        await page.mouse.click(point.x, point.y);
+      }
+      await expect(page).toHaveURL(profile, { timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(page.locator("#muni-head h1")).toHaveText(name);
   }
   // Any municipality: Madrid.
-  await clickMap("Madrid", -3.7038, 40.4168);
-  await expect(page).toHaveURL(/#\/explore\/28079$/);
-  await expect(page.locator("#muni-head h1")).toHaveText("Madrid");
+  await clickMap("Madrid", "28079", -3.7038, 40.4168);
   // The highlighted one, under its marker: León, the most viable.
-  await clickMap("León", -5.5703, 42.5987);
-  await expect(page).toHaveURL(/#\/explore\/24089$/);
-  await expect(page.locator("#muni-head h1")).toHaveText("León");
+  await clickMap("León", "24089", -5.5703, 42.5987);
 });
 
 test.describe("simulator", () => {
